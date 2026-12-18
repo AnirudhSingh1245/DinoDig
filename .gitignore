@@ -1,0 +1,12 @@
+target/
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.class
+*.jar
+.idea/
+.vscode/
+*.iml
+dist/
+release/
