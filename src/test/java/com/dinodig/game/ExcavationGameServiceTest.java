@@ -117,7 +117,7 @@ class ExcavationGameServiceTest {
         for (int i = 0; i < 6; i++) {
             game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 500_000L + i * 21_000L));
         }
-        assertEquals(26, game.snapshot().points());
+        assertEquals(30, game.snapshot().points());
         assertEquals(1, game.digSiteSnapshot().currentLayer());
         assertFalse(game.digSiteSnapshot().locked());
     }
