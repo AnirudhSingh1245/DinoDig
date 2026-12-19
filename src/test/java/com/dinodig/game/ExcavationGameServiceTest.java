@@ -3,6 +3,9 @@ package com.dinodig.game;
 import com.dinodig.event.ActivityEvent;
 import com.dinodig.event.ActivityKind;
 import com.dinodig.event.Direction;
+import com.dinodig.privacy.PrivacyFilter;
+import com.dinodig.privacy.PrivacySettings;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -63,6 +66,23 @@ class ExcavationGameServiceTest {
         assertEquals("FILE_OPENED", row.kind());
         assertEquals(123_000, row.occurredAt().toEpochMilli());
         assertFalse(row.toString().contains("private-notes.txt"));
+    }
+
+
+    @Test
+    void privateModePreventsTimelineAndProgressPersistence() throws Exception {
+        var settings = new AtomicReference<>(PrivacySettings.defaults().withPrivateMode(true));
+        var game = new ExcavationGameService(directory.resolve("private.db"));
+        game.initialize();
+        game.setPrivacyFilter(new PrivacyFilter(settings::get));
+        game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 300_000));
+        assertEquals(0, game.snapshot().points());
+        assertTrue(game.recentActivity(10).isEmpty());
+
+        settings.set(settings.get().withPrivateMode(false));
+        game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 321_000));
+        assertEquals(5, game.snapshot().points());
+        assertEquals(1, game.recentActivity(10).size());
     }
 
     private ActivityEvent event(ActivityKind kind, long at) {
