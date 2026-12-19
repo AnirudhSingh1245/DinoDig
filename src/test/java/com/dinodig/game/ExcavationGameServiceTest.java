@@ -85,6 +85,42 @@ class ExcavationGameServiceTest {
         assertEquals(1, game.recentActivity(10).size());
     }
 
+
+    @Test
+    void digSitePersistsTilesRejectsDuplicateDigsAndCompletesLayers() throws Exception {
+        var game = new ExcavationGameService(directory.resolve("dig-site.db"));
+        game.initialize();
+        var first = game.digTile(0);
+        assertTrue(first.accepted());
+        assertFalse(first.layerCompleted());
+        assertEquals(1, first.snapshot().dugTiles().size());
+        assertFalse(game.digTile(0).accepted());
+
+        for (int i = 1; i < 9; i++) {
+            var result = game.digTile(i);
+            assertTrue(result.accepted());
+        }
+        assertEquals(1, game.digSiteSnapshot().completedLayers());
+        var reopened = new ExcavationGameService(directory.resolve("dig-site.db"));
+        reopened.initialize();
+        assertEquals(1, reopened.digSiteSnapshot().completedLayers());
+        assertTrue(reopened.digSiteSnapshot().locked());
+    }
+
+    @Test
+    void deeperLayerUnlocksOnlyAfterExplorationPoints() throws Exception {
+        var game = new ExcavationGameService(directory.resolve("unlock.db"));
+        game.initialize();
+        for (int i = 0; i < 9; i++) game.digTile(i);
+        assertEquals(0, game.digSiteSnapshot().pointsNeeded() == 0 ? 1 : 0);
+        for (int i = 0; i < 6; i++) {
+            game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 500_000L + i * 21_000L));
+        }
+        assertEquals(26, game.snapshot().points());
+        assertEquals(1, game.digSiteSnapshot().currentLayer());
+        assertFalse(game.digSiteSnapshot().locked());
+    }
+
     private ActivityEvent event(ActivityKind kind, long at) {
         return new ActivityEvent(kind, Direction.NONE, "folder", 2, at);
     }
