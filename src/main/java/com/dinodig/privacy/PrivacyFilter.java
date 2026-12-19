@@ -44,5 +44,7 @@ public final class PrivacyFilter {
 
     public boolean allowsFiles() { return settings.get().fileTracking(); }
 
+    public boolean allowsFolderTracking() { return settings.get().folderTracking(); }
+
     public boolean allowsBrowser() { return settings.get().browserTracking(); }
 }
