@@ -2,7 +2,7 @@ name: DinoDig Windows CI
 
 on:
   push:
-    branches: [main, stage-b-companion-integration, stage-c-windows-explorer-detection, stage-d-excavation-collection, stage-e-interactive-excavation-rewards, stage-f-fossil-rewards-evolution, stage-g-activity-detection-hardening]
+    branches: [main, stage-b-companion-integration, stage-c-windows-explorer-detection, stage-d-excavation-collection, stage-e-interactive-excavation-rewards, stage-f-fossil-rewards-evolution, stage-g-activity-detection-hardening, stage-h-windows-qa-hardening]
   pull_request:
     branches: [main]
 
