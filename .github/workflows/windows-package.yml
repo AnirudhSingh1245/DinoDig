@@ -58,6 +58,7 @@ jobs:
             --main-class "com.dinodig.DinoDigApp" `
             --java-options "--module-path=`$APPDIR/../modules --add-modules=javafx.controls,javafx.fxml" `
             --dest "target/package/dist"
+          Copy-Item "target/package/modules" "target/package/dist/DinoDig/modules" -Recurse -Force
           if (!(Test-Path "target/package/dist/DinoDig/DinoDig.exe")) {
             throw "jpackage did not create the DinoDig.exe launcher."
           }
