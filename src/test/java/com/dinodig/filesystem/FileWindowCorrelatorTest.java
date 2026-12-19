@@ -49,4 +49,31 @@ class FileWindowCorrelatorTest {
         tracker.observeRecentFile(null, 0);
         assertEquals(0, tracker.trackedFileCount());
     }
+    @Test
+    void expiresRecentItemsThatWereNeverMatchedToAWindow() {
+        FileWindowCorrelator tracker = new FileWindowCorrelator();
+        tracker.observeRecentFile("C:\\Work\\stale.txt", 1_000);
+        assertEquals(1, tracker.trackedFileCount());
+        tracker.observeWindows(Map.of(), 1_000 + 300_001);
+        assertEquals(0, tracker.trackedFileCount());
+    }
+
+    @Test
+    void expiresLongRunningOpenSessionsToKeepTrackingBounded() {
+        FileWindowCorrelator tracker = new FileWindowCorrelator();
+        tracker.observeRecentFile("C:\\Work\\long-session.txt", 1_000);
+        tracker.observeWindows(Map.of(5L, "long-session.txt - Editor"), 2_000);
+        tracker.observeWindows(Map.of(5L, "long-session.txt - Editor"), 2_000 + 43_200_001);
+        assertEquals(0, tracker.trackedFileCount());
+    }
+
+    @Test
+    void forgetsSessionsOwnedByAnExcludedProcess() {
+        FileWindowCorrelator tracker = new FileWindowCorrelator();
+        tracker.observeRecentFile("C:\\Work\\private.txt", 1_000);
+        tracker.observeWindows(Map.of(99L, "private.txt - Editor"), 2_000);
+        tracker.forgetProcess(99L);
+        assertEquals(0, tracker.trackedFileCount());
+    }
+
 }
