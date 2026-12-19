@@ -2,6 +2,10 @@ package com.dinodig;
 
 import com.dinodig.database.ActivityDatabase;
 import com.dinodig.database.ActivityTrackingService;
+import com.dinodig.browser.BrowserBridgeServer;
+import com.dinodig.browser.BrowserTabModel;
+import com.dinodig.browser.BrowserEvent;
+import com.dinodig.browser.BrowserEventParser;
 import com.dinodig.privacy.PrivacyFilter;
 import com.dinodig.privacy.PrivacySettings;
 import com.dinodig.privacy.PrivacySettingsStore;
@@ -12,6 +16,7 @@ import com.dinodig.reaction.Posture;
 import com.dinodig.reaction.ReactionEngine;
 import com.dinodig.tracking.DinoDigTrackingEngine;
 import com.dinodig.tracking.TrackingResult;
+import com.dinodig.tracking.WindowsShellActivitySource;
 import com.dinodig.evolution.DinoEvolutionEngine;
 import com.dinodig.evolution.DinoEvolutionProgress;
 import com.dinodig.evolution.DinoEvolutionStage;
@@ -27,9 +32,11 @@ import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Separator;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -39,6 +46,10 @@ import javafx.util.Duration;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.sql.SQLException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -76,6 +87,11 @@ public class DinoDigApp extends Application {
     private volatile PrivacySettings privacySettings = PrivacySettings.defaults();
     private PrivacyFilter privacyFilter;
     private ActivityPipeline activityPipeline;
+    private WindowsShellActivitySource windowsShellActivitySource;
+    private BrowserBridgeServer browserBridgeServer;
+    private BrowserTabModel browserTabModel;
+    private String browserToken = "";
+    private PrivacySettingsStore privacySettingsStore;
     @Override
 public void start(Stage stage) {
         shell = new BorderPane();
@@ -153,11 +169,26 @@ public void start(Stage stage) {
             Path databasePath =
                     dataDirectory.resolve("dinodig.db");
 
-            PrivacySettingsStore settingsStore = new PrivacySettingsStore(
+            privacySettingsStore = new PrivacySettingsStore(
                     dataDirectory.resolve("privacy.properties"));
-            privacySettings = settingsStore.load();
+            privacySettings = privacySettingsStore.load();
             privacyFilter = new PrivacyFilter(() -> privacySettings);
             activityPipeline = new ActivityPipeline(privacyFilter, new ReactionEngine());
+            browserToken = loadOrCreateBrowserToken(dataDirectory.resolve("browser.token"));
+            browserTabModel = new BrowserTabModel();
+            try {
+                browserBridgeServer = new BrowserBridgeServer(BrowserBridgeServer.DEFAULT_PORT,
+                        browserToken, () -> privacyFilter.collectingEvents() && privacyFilter.allowsBrowser(),
+                        event -> browserTabModel.accept(event).ifPresent(activityPipeline::submit));
+                browserBridgeServer.start();
+            } catch (IOException bridgeUnavailable) {
+                browserBridgeServer = null;
+                System.err.println("DinoDig browser bridge unavailable: "
+                        + bridgeUnavailable.getClass().getSimpleName()
+                        + ". Core desktop tracking will continue.");
+            }
+            windowsShellActivitySource = new WindowsShellActivitySource(privacyFilter, activityPipeline::submit);
+            windowsShellActivitySource.start();
 
             ActivityDatabase database =
                     new ActivityDatabase(databasePath);
@@ -217,6 +248,10 @@ public void start(Stage stage) {
     }
 
     private void stopTracking() {
+        if (windowsShellActivitySource != null) {
+            windowsShellActivitySource.close();
+            windowsShellActivitySource = null;
+        }
         if (trackingExecutor != null) {
             trackingExecutor.shutdownNow();
             trackingExecutor = null;
@@ -323,7 +358,7 @@ public void start(Stage stage) {
             case "Excavation" -> showSimplePage("Excavation site", "Your activity will gradually uncover a hidden world.", "The first dig site is being prepared.", "Excavation gameplay is coming online in the next development stage.");
             case "Collection" -> showSimplePage("Fossil collection", "Every discovery will have a home in your museum.", "Your museum is waiting", "Fossils, display cases and reconstructed skeletons will appear here.");
             case "Activity" -> showSimplePage("Activity timeline", "A privacy-first view of your computer activity.", "No activity recorded yet", "Once activity tracking is enabled, your focus sessions and supported file actions will appear here.");
-            case "Settings" -> showSimplePage("Settings", "Choose how DinoDig behaves on your desktop.", "Privacy controls are a priority", "Pause tracking, use private mode, manage exclusions and delete local data. These controls will be wired to the tracking engine in a later stage.");
+            case "Settings" -> showSettingsPage();
             default -> showDashboard();
         }
     }
@@ -461,6 +496,80 @@ public void start(Stage stage) {
         } catch (SQLException exception) {
             System.err.println("Could not refresh DinoDig dashboard: " + exception.getMessage());
         }
+    }
+
+
+    private String loadOrCreateBrowserToken(Path tokenFile) throws IOException {
+        if (Files.isRegularFile(tokenFile)) {
+            String existing = Files.readString(tokenFile).trim();
+            if (existing.length() >= 32) return existing;
+        }
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        String generated = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        Files.createDirectories(tokenFile.toAbsolutePath().getParent());
+        Files.writeString(tokenFile, generated, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        return generated;
+    }
+
+    private void showSettingsPage() {
+        pageTitle.setText("Settings");
+        pageSubtitle.setText("Control what DinoDig can observe on this device.");
+        pageContent.getChildren().clear();
+        VBox panel = new VBox(14);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(24));
+        Label heading = new Label("Privacy & tracking");
+        heading.getStyleClass().add("panel-title");
+        CheckBox paused = new CheckBox("Pause all tracking and active-time counting");
+        CheckBox privateMode = new CheckBox("Private Mode (active time only; no events or reactions)");
+        CheckBox files = new CheckBox("Detect supported file activity");
+        CheckBox folders = new CheckBox("Detect Windows Explorer folder navigation");
+        CheckBox browser = new CheckBox("Detect browser tab activity");
+        paused.setSelected(privacySettings.paused());
+        privateMode.setSelected(privacySettings.privateMode());
+        files.setSelected(privacySettings.fileTracking());
+        folders.setSelected(privacySettings.folderTracking());
+        browser.setSelected(privacySettings.browserTracking());
+        Button save = new Button("Save privacy settings");
+        save.getStyleClass().add("primary-button");
+        Label status = new Label("Settings are stored locally on this device.");
+        save.setOnAction(event -> {
+            PrivacySettings updated = new PrivacySettings(paused.isSelected(),
+                    privateMode.isSelected(), files.isSelected(), folders.isSelected(),
+                    browser.isSelected(), privacySettings.excludedApps(), privacySettings.excludedFolders());
+            try {
+                privacySettingsStore.save(updated);
+                boolean resetBrowserSession = privacySettings.paused() != updated.paused()
+                        || privacySettings.privateMode() != updated.privateMode()
+                        || privacySettings.browserTracking() != updated.browserTracking();
+                privacySettings = updated;
+                if (resetBrowserSession && browserTabModel != null) {
+                    browserTabModel = new BrowserTabModel();
+                }
+                status.setText("Privacy settings saved.");
+            } catch (IOException ex) {
+                status.setText("Could not save settings: " + ex.getMessage());
+            }
+        });
+        Label browserTitle = new Label("Chrome / Edge connection");
+        browserTitle.getStyleClass().add("panel-title");
+        Label instructions = new Label("Load the browser-extension folder as an unpacked extension. Paste this connection key into its settings. The key stays on this device.");
+        instructions.setWrapText(true);
+        Label token = new Label(browserToken);
+        token.setWrapText(true);
+        token.setUserData(browserToken);
+        token.setStyle("-fx-font-family: monospace; -fx-font-size: 11px;");
+        Button copy = new Button("Copy connection key");
+        copy.setOnAction(event -> {
+            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            content.putString(browserToken);
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+            status.setText("Connection key copied.");
+        });
+        panel.getChildren().addAll(heading, paused, privateMode, files, folders, browser,
+                save, status, new Separator(), browserTitle, instructions, token, copy);
+        pageContent.getChildren().add(panel);
     }
 
     private void showSimplePage(String title, String subtitle, String message, String detail) {

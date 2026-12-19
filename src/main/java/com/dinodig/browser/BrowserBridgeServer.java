@@ -30,7 +30,7 @@ public final class BrowserBridgeServer implements AutoCloseable {
     public BrowserBridgeServer(int port, String token, BooleanSupplier enabled,
                                Consumer<BrowserEvent> sink) throws IOException {
         this.token = token;
-        this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+        this.server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0);
         server.createContext("/ping", ex -> handle(ex, "GET", enabled, null));
         server.createContext("/event", ex -> handle(ex, "POST", enabled, sink));
         server.setExecutor(null);
