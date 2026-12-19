@@ -10,3 +10,9 @@ target/
 *.iml
 dist/
 release/
+
+# Local backups and generated output
+*.backup*
+*.backup-*
+DinoDig-Structure.txt
+target/

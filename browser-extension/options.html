@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>DinoDig Companion</title>
+<style>
+  body { font: 14px system-ui, sans-serif; width: 320px; padding: 14px; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 6px; }
+  small { color: #555; display: block; margin-top: 10px; }
+  #status { margin-top: 8px; min-height: 1.2em; }
+</style>
+<h3>DinoDig Companion</h3>
+<label><input type="checkbox" id="enabled"> Send tab activity to DinoDig</label>
+<label for="token">Connection key (from DinoDig, Settings, Browser)</label>
+<input type="password" id="token" autocomplete="off">
+<label for="port">Port</label>
+<input type="text" id="port">
+<div><button id="save">Save</button></div>
+<div id="status"></div>
+<small>Only anonymous tab events leave the browser, and only to DinoDig on this
+computer. No URLs, page titles, content or history are ever read or sent.</small>
+<script src="options.js"></script>
