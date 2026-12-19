@@ -20,14 +20,14 @@ public final class ExcavationGameService {
     public static final int DAILY_POINT_CAP = 24;
     private static final long EVENT_COOLDOWN_MILLIS = 20_000;
     private static final List<Fossil> FOSSILS = List.of(
-            new Fossil("trilobite", "Trilobite", "A tiny ancient sea creature.", 5, "A small fossil from the first layer."),
-            new Fossil("fern", "Ancient Fern", "A delicate imprint from a prehistoric forest.", 14, "Plant fossils reveal an older landscape."),
-            new Fossil("ammonite", "Ammonite", "A spiral-shelled ocean wanderer.", 26, "A spiral shell from the deep layer."),
-            new Fossil("tooth", "Predator Tooth", "A sharp reminder of an ancient hunter.", 42, "A tooth from a long-lost predator."),
-            new Fossil("claw", "Raptor Claw", "A curved claw preserved in stone.", 62, "A rare trace of a quick-footed dinosaur."),
-            new Fossil("egg", "Fossil Egg", "A fragile egg preserved for ages.", 86, "A remarkable glimpse into dinosaur life."),
-            new Fossil("skull", "Dinosaur Skull", "A partial skull from a giant herbivore.", 114, "A major museum-quality discovery."),
-            new Fossil("skeleton", "Complete Skeleton", "A spectacular near-complete dinosaur skeleton.", 146, "The crown jewel of the excavation.")
+            new Fossil("trilobite", "Trilobite", "A tiny ancient sea creature.", 5, 1, "A small fossil from the first layer."),
+            new Fossil("fern", "Ancient Fern", "A delicate imprint from a prehistoric forest.", 14, 1, "Plant fossils reveal an older landscape."),
+            new Fossil("ammonite", "Ammonite", "A spiral-shelled ocean wanderer.", 26, 2, "A spiral shell from the deep layer."),
+            new Fossil("tooth", "Predator Tooth", "A sharp reminder of an ancient hunter.", 42, 2, "A tooth from a long-lost predator."),
+            new Fossil("claw", "Raptor Claw", "A curved claw preserved in stone.", 62, 3, "A rare trace of a quick-footed dinosaur."),
+            new Fossil("egg", "Fossil Egg", "A fragile egg preserved for ages.", 86, 3, "A remarkable glimpse into dinosaur life."),
+            new Fossil("skull", "Dinosaur Skull", "A partial skull from a giant herbivore.", 114, 4, "A major museum-quality discovery."),
+            new Fossil("skeleton", "Complete Skeleton", "A spectacular near-complete dinosaur skeleton.", 146, 4, "The crown jewel of the excavation.")
     );
 
     private final Path databasePath;
@@ -51,6 +51,7 @@ public final class ExcavationGameService {
             s.execute("CREATE TABLE IF NOT EXISTS game_activity_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, occurred_at TEXT NOT NULL)");
             s.execute("CREATE TABLE IF NOT EXISTS dug_tiles (layer INTEGER NOT NULL, tile_index INTEGER NOT NULL, dug_at TEXT NOT NULL, PRIMARY KEY(layer, tile_index))");
             s.execute("CREATE TABLE IF NOT EXISTS completed_dig_layers (layer INTEGER PRIMARY KEY, completed_at TEXT NOT NULL)");
+            s.execute("CREATE TABLE IF NOT EXISTS achievements (achievement_key TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, unlocked_at TEXT NOT NULL)");
             s.execute("INSERT OR IGNORE INTO game_progress(id, points) VALUES(1, 0)");
         }
         unlockAvailableFossils();
@@ -122,10 +123,15 @@ public final class ExcavationGameService {
 
     private void unlockAvailableFossils() throws SQLException {
         int points = readPoints();
+        int completedLayers;
+        try (Connection c = connect(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM completed_dig_layers")) {
+            completedLayers = rs.next() ? rs.getInt(1) : 0;
+        }
         try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
                 "INSERT OR IGNORE INTO fossil_discoveries(fossil_key, discovered_at) VALUES(?, ?)")) {
             for (Fossil fossil : FOSSILS) {
-                if (points >= fossil.requiredPoints()) {
+                if (points >= fossil.requiredPoints() && completedLayers >= fossil.requiredLayer()) {
                     p.setString(1, fossil.key());
                     p.setString(2, Instant.now().toString());
                     p.addBatch();
@@ -133,6 +139,61 @@ public final class ExcavationGameService {
             }
             p.executeBatch();
         }
+        int found = countDiscoveredFossils();
+        if (found > 0) unlockAchievement("first-fossil", "First fossil", "Your first fossil has been added to the museum.");
+        if (found >= 4) unlockAchievement("four-fossils", "Growing museum", "You have discovered four different fossils.");
+        if (found == FOSSILS.size()) unlockAchievement("complete-collection", "Museum curator", "Every fossil in the collection has been discovered.");
+    }
+
+    private int countDiscoveredFossils() throws SQLException {
+        try (Connection c = connect(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM fossil_discoveries")) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private void unlockAchievement(String key, String title, String description) throws SQLException {
+        try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                "INSERT OR IGNORE INTO achievements(achievement_key, title, description, unlocked_at) VALUES(?, ?, ?, ?)")) {
+            p.setString(1, key);
+            p.setString(2, title);
+            p.setString(3, description);
+            p.setString(4, Instant.now().toString());
+            p.executeUpdate();
+        }
+    }
+
+    public synchronized void refreshAchievements(long activeSeconds) throws SQLException {
+        if (activeSeconds < 0) throw new IllegalArgumentException("Active seconds cannot be negative");
+        int dugCount;
+        try (Connection c = connect(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM dug_tiles")) {
+            dugCount = rs.next() ? rs.getInt(1) : 0;
+        }
+        int completed;
+        try (Connection c = connect(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM completed_dig_layers")) {
+            completed = rs.next() ? rs.getInt(1) : 0;
+        }
+        if (dugCount > 0) unlockAchievement("first-dig", "First dig", "You cleared your first patch of prehistoric soil.");
+        if (completed >= 1) unlockAchievement("first-layer", "Surface explorer", "You completed the first excavation layer.");
+        if (completed >= 2) unlockAchievement("second-layer", "Going deeper", "You completed two excavation layers.");
+        if (completed >= 3) unlockAchievement("third-layer", "Deep-time explorer", "You completed three excavation layers.");
+        if (completed >= 4) unlockAchievement("fourth-layer", "Master excavator", "You completed every excavation layer.");
+        if (activeSeconds >= 600) unlockAchievement("evolution-cracking", "A new beginning", "Your dinosaur's egg began to crack after ten minutes of active use.");
+        if (activeSeconds >= 1800) unlockAchievement("evolution-baby", "Hello, little dino", "Your dinosaur hatched after thirty minutes of active use.");
+        if (activeSeconds >= 3600) unlockAchievement("evolution-young", "Growing together", "Your dinosaur reached its young stage after one hour of active use.");
+        if (activeSeconds >= 10800) unlockAchievement("evolution-adult", "Fully grown", "Your dinosaur reached full size after three hours of active use.");
+    }
+
+    public synchronized List<Achievement> achievements() throws SQLException {
+        List<Achievement> rows = new ArrayList<>();
+        try (Connection c = connect(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT achievement_key, title, description, unlocked_at FROM achievements ORDER BY unlocked_at DESC")) {
+            while (rs.next()) rows.add(new Achievement(rs.getString(1), rs.getString(2),
+                    rs.getString(3), Instant.parse(rs.getString(4))));
+        }
+        return List.copyOf(rows);
     }
 
     private int readPoints() throws SQLException {
@@ -177,6 +238,7 @@ public final class ExcavationGameService {
             s.executeUpdate("DELETE FROM game_activity_events");
             s.executeUpdate("DELETE FROM dug_tiles");
             s.executeUpdate("DELETE FROM completed_dig_layers");
+            s.executeUpdate("DELETE FROM achievements");
             s.executeUpdate("DELETE FROM game_daily_points");
             s.executeUpdate("DELETE FROM fossil_discoveries");
             s.executeUpdate("UPDATE game_progress SET points = 0 WHERE id = 1");
@@ -242,6 +304,8 @@ public final class ExcavationGameService {
             return new DigResult(false, false, "This patch has already been excavated.", before);
         }
         int layer = before.currentLayer();
+        Set<String> beforeDiscovered = new HashSet<>();
+        for (Fossil fossil : snapshot().discovered()) beforeDiscovered.add(fossil.key());
         try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
                 "INSERT OR IGNORE INTO dug_tiles(layer, tile_index, dug_at) VALUES(?, ?, ?)")) {
             p.setInt(1, layer);
@@ -265,17 +329,28 @@ public final class ExcavationGameService {
                 p.executeUpdate();
             }
         }
+        if (layer == 0) unlockAchievement("first-dig", "First dig", "You cleared your first patch of prehistoric soil.");
+        if (completed) {
+            unlockAchievement("layer-" + (layer + 1), "Layer " + (layer + 1) + " complete",
+                    "You finished excavation layer " + (layer + 1) + ".");
+            unlockAvailableFossils();
+        }
         DigSiteSnapshot after = digSiteSnapshot();
-        return new DigResult(true, completed,
-                completed ? "Layer " + (layer + 1) + " excavated! New discoveries await." : "You cleared a patch of earth.",
-                after);
+        List<Fossil> newlyDiscovered = snapshot().discovered().stream()
+                .filter(fossil -> !beforeDiscovered.contains(fossil.key())).toList();
+        String message = !newlyDiscovered.isEmpty()
+                ? "Fossil discovered: " + newlyDiscovered.getFirst().name() + "!"
+                : completed ? "Layer " + (layer + 1) + " excavated! New discoveries await."
+                : "You cleared a patch of earth.";
+        return new DigResult(true, completed, message, after, newlyDiscovered);
     }
 
     public record ActivityRecord(String kind, Instant occurredAt) {}
+    public record Achievement(String key, String title, String description, Instant unlockedAt) {}
     public record DigSiteSnapshot(int currentLayer, Set<Integer> dugTiles, int completedLayers,
                                   int totalLayers, int pointsNeeded, boolean locked) {}
-    public record DigResult(boolean accepted, boolean layerCompleted, String message, DigSiteSnapshot snapshot) {}
-    public record Fossil(String key, String name, String description, int requiredPoints, String detail) {}
+    public record DigResult(boolean accepted, boolean layerCompleted, String message, DigSiteSnapshot snapshot, List<Fossil> newlyDiscovered) {}
+    public record Fossil(String key, String name, String description, int requiredPoints, int requiredLayer, String detail) {}
     public record Snapshot(int points, List<Fossil> discovered, Fossil nextFossil,
                            int pointsToNext, double progress) {
         public int totalFossils() { return FOSSILS.size(); }
