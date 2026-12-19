@@ -167,6 +167,8 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                             }).orElse("");
                     if (executable.isBlank() || privacy.allowsApp(executable)) {
                         windowSnapshot.put(pid, decoded.substring(tab + 1));
+                    } else {
+                        files.forgetProcess(pid);
                     }
                 } catch (NumberFormatException ignored) { }
             }
