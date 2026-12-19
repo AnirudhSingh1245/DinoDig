@@ -53,7 +53,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                     $shortcut = $wsh.CreateShortcut($_.FullName)
                     $target = $shortcut.TargetPath
                     if ($target -and (Test-Path -LiteralPath $target -PathType Leaf)) {
-                      Emit 'R' ($target + [char]9 + $stamp.ToString())
+                      Emit 'R' ($target + [char]9 + ([DateTimeOffset]$_.LastWriteTimeUtc).ToUnixTimeMilliseconds().ToString())
                     }
                     $seen[$_.FullName] = $stamp
                   }
@@ -167,6 +167,8 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                             }).orElse("");
                     if (executable.isBlank() || privacy.allowsApp(executable)) {
                         windowSnapshot.put(pid, decoded.substring(tab + 1));
+                    } else {
+                        files.forgetProcess(pid);
                     }
                 } catch (NumberFormatException ignored) { }
             }

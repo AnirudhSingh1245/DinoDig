@@ -17,6 +17,9 @@ import java.util.Map;
  */
 public final class FileWindowCorrelator {
     private static final int MISSING_SAMPLES_TO_CLOSE = 2;
+    private static final long PENDING_ITEM_TTL_MILLIS = 300_000L;
+    private static final long OPEN_SESSION_TTL_MILLIS = 43_200_000L;
+    private static final int MAX_TRACKED_FILES = 256;
     private final Map<String, Session> sessions = new HashMap<>();
 
     public synchronized void observeRecentFile(String fullPath, long modifiedAtMillis) {
@@ -28,6 +31,14 @@ public final class FileWindowCorrelator {
         String key = normalized.toLowerCase(Locale.ROOT);
         Session existing = sessions.get(key);
         if (existing == null) {
+            if (sessions.size() >= MAX_TRACKED_FILES) {
+                String oldestPending = sessions.entrySet().stream()
+                        .filter(entry -> !entry.getValue().opened)
+                        .min(java.util.Comparator.comparingLong(entry -> entry.getValue().modifiedAtMillis))
+                        .map(Map.Entry::getKey).orElse(null);
+                if (oldestPending != null) sessions.remove(oldestPending);
+                else return;
+            }
             sessions.put(key, new Session(leafName, modifiedAtMillis));
         } else if (!existing.opened && modifiedAtMillis > existing.modifiedAtMillis) {
             existing.modifiedAtMillis = modifiedAtMillis;
@@ -42,6 +53,12 @@ public final class FileWindowCorrelator {
         var iterator = sessions.entrySet().iterator();
         while (iterator.hasNext()) {
             Session session = iterator.next().getValue();
+            long age = nowMillis - session.modifiedAtMillis;
+            if ((!session.opened && age > PENDING_ITEM_TTL_MILLIS)
+                    || (session.opened && nowMillis - session.openedAtMillis > OPEN_SESSION_TTL_MILLIS)) {
+                iterator.remove();
+                continue;
+            }
             String matchingTitle = null;
             long matchingPid = -1;
             for (var window : windows.entrySet()) {
@@ -55,6 +72,7 @@ public final class FileWindowCorrelator {
             }
             if (!session.opened && matchingTitle != null) {
                 session.opened = true;
+                session.openedAtMillis = nowMillis;
                 session.processId = matchingPid;
                 session.lastTitle = matchingTitle;
                 events.add(new ActivityEvent(ActivityKind.FILE_OPENED, Direction.NONE,
@@ -77,6 +95,11 @@ public final class FileWindowCorrelator {
         return List.copyOf(events);
     }
 
+    public synchronized void forgetProcess(long processId) {
+        sessions.entrySet().removeIf(entry -> entry.getValue().opened
+                && entry.getValue().processId == processId);
+    }
+
     public synchronized int trackedFileCount() { return sessions.size(); }
 
     public synchronized void reset() { sessions.clear(); }
@@ -86,6 +109,7 @@ public final class FileWindowCorrelator {
         private long modifiedAtMillis;
         private boolean opened;
         private long processId = -1;
+        private long openedAtMillis;
         private String lastTitle = "";
         private int missingSamples;
         private Session(String leafName, long modifiedAtMillis) {
