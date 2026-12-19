@@ -49,6 +49,8 @@ public final class ExcavationGameService {
             s.execute("CREATE TABLE IF NOT EXISTS game_daily_points (day TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0)");
             s.execute("CREATE TABLE IF NOT EXISTS fossil_discoveries (fossil_key TEXT PRIMARY KEY, discovered_at TEXT NOT NULL)");
             s.execute("CREATE TABLE IF NOT EXISTS game_activity_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, occurred_at TEXT NOT NULL)");
+            s.execute("CREATE TABLE IF NOT EXISTS dug_tiles (layer INTEGER NOT NULL, tile_index INTEGER NOT NULL, dug_at TEXT NOT NULL, PRIMARY KEY(layer, tile_index))");
+            s.execute("CREATE TABLE IF NOT EXISTS completed_dig_layers (layer INTEGER PRIMARY KEY, completed_at TEXT NOT NULL)");
             s.execute("INSERT OR IGNORE INTO game_progress(id, points) VALUES(1, 0)");
         }
         unlockAvailableFossils();
@@ -173,6 +175,8 @@ public final class ExcavationGameService {
     public synchronized void deleteProgress() throws SQLException {
         try (Connection c = connect(); Statement s = c.createStatement()) {
             s.executeUpdate("DELETE FROM game_activity_events");
+            s.executeUpdate("DELETE FROM dug_tiles");
+            s.executeUpdate("DELETE FROM completed_dig_layers");
             s.executeUpdate("DELETE FROM game_daily_points");
             s.executeUpdate("DELETE FROM fossil_discoveries");
             s.executeUpdate("UPDATE game_progress SET points = 0 WHERE id = 1");
@@ -180,7 +184,97 @@ public final class ExcavationGameService {
         lastAwarded.clear();
     }
 
+
+    private static final int TILES_PER_LAYER = 9;
+    private static final int[] LAYER_UNLOCK_POINTS = {0, 26, 62, 114};
+
+    public synchronized DigSiteSnapshot digSiteSnapshot() throws SQLException {
+        int points = readPoints();
+        int currentLayer = -1;
+        for (int layer = 0; layer < LAYER_UNLOCK_POINTS.length; layer++) {
+            if (points >= LAYER_UNLOCK_POINTS[layer] && !isLayerComplete(layer)) {
+                currentLayer = layer;
+                break;
+            }
+        }
+        Set<Integer> dug = new HashSet<>();
+        if (currentLayer >= 0) {
+            try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                    "SELECT tile_index FROM dug_tiles WHERE layer = ?")) {
+                p.setInt(1, currentLayer);
+                try (ResultSet rs = p.executeQuery()) {
+                    while (rs.next()) dug.add(rs.getInt(1));
+                }
+            }
+        }
+        int completed = 0;
+        try (Connection c = connect(); Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM completed_dig_layers")) {
+            if (rs.next()) completed = rs.getInt(1);
+        }
+        int nextLayer = -1;
+        for (int layer = 0; layer < LAYER_UNLOCK_POINTS.length; layer++) {
+            if (!isLayerComplete(layer)) { nextLayer = layer; break; }
+        }
+        int pointsNeeded = nextLayer < 0 ? 0 : Math.max(0, LAYER_UNLOCK_POINTS[nextLayer] - points);
+        boolean locked = nextLayer >= 0 && pointsNeeded > 0;
+        return new DigSiteSnapshot(currentLayer, Set.copyOf(dug), completed,
+                LAYER_UNLOCK_POINTS.length, pointsNeeded, locked);
+    }
+
+    private boolean isLayerComplete(int layer) throws SQLException {
+        try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                "SELECT 1 FROM completed_dig_layers WHERE layer = ?")) {
+            p.setInt(1, layer);
+            try (ResultSet rs = p.executeQuery()) { return rs.next(); }
+        }
+    }
+
+    public synchronized DigResult digTile(int tileIndex) throws SQLException {
+        if (tileIndex < 0 || tileIndex >= TILES_PER_LAYER) {
+            throw new IllegalArgumentException("Tile index must be between 0 and 8");
+        }
+        DigSiteSnapshot before = digSiteSnapshot();
+        if (before.currentLayer() < 0) {
+            return new DigResult(false, false, "The next excavation layer is still locked.", before);
+        }
+        if (before.dugTiles().contains(tileIndex)) {
+            return new DigResult(false, false, "This patch has already been excavated.", before);
+        }
+        int layer = before.currentLayer();
+        try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                "INSERT OR IGNORE INTO dug_tiles(layer, tile_index, dug_at) VALUES(?, ?, ?)")) {
+            p.setInt(1, layer);
+            p.setInt(2, tileIndex);
+            p.setString(3, Instant.now().toString());
+            p.executeUpdate();
+        }
+        boolean completed = false;
+        try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                "SELECT COUNT(*) FROM dug_tiles WHERE layer = ?")) {
+            p.setInt(1, layer);
+            try (ResultSet rs = p.executeQuery()) {
+                completed = rs.next() && rs.getInt(1) >= TILES_PER_LAYER;
+            }
+        }
+        if (completed) {
+            try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                    "INSERT OR IGNORE INTO completed_dig_layers(layer, completed_at) VALUES(?, ?)")) {
+                p.setInt(1, layer);
+                p.setString(2, Instant.now().toString());
+                p.executeUpdate();
+            }
+        }
+        DigSiteSnapshot after = digSiteSnapshot();
+        return new DigResult(true, completed,
+                completed ? "Layer " + (layer + 1) + " excavated! New discoveries await." : "You cleared a patch of earth.",
+                after);
+    }
+
     public record ActivityRecord(String kind, Instant occurredAt) {}
+    public record DigSiteSnapshot(int currentLayer, Set<Integer> dugTiles, int completedLayers,
+                                  int totalLayers, int pointsNeeded, boolean locked) {}
+    public record DigResult(boolean accepted, boolean layerCompleted, String message, DigSiteSnapshot snapshot) {}
     public record Fossil(String key, String name, String description, int requiredPoints, String detail) {}
     public record Snapshot(int points, List<Fossil> discovered, Fossil nextFossil,
                            int pointsToNext, double progress) {
