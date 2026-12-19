@@ -25,12 +25,14 @@ public final class FileWindowCorrelator {
         Path path;
         try { path = Path.of(fullPath); }
         catch (RuntimeException invalid) { return; }
-        Path leaf = path.getFileName();
-        if (leaf == null || leaf.toString().isBlank()) return;
-        String key = path.toAbsolutePath().normalize().toString().toLowerCase(Locale.ROOT);
+        String normalized = fullPath.trim().replace('\\\\', '/');
+        int slash = normalized.lastIndexOf('/');
+        String leafName = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+        if (leafName.isBlank()) return;
+        String key = normalized.toLowerCase(Locale.ROOT);
         Session existing = sessions.get(key);
         if (existing == null) {
-            sessions.put(key, new Session(leaf.toString(), modifiedAtMillis));
+            sessions.put(key, new Session(leafName, modifiedAtMillis));
         } else if (!existing.opened && modifiedAtMillis > existing.modifiedAtMillis) {
             existing.modifiedAtMillis = modifiedAtMillis;
         }
