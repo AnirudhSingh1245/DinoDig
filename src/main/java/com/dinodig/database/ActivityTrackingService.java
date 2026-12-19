@@ -1,7 +1,6 @@
 package com.dinodig.database;
 
 import com.dinodig.privacy.PrivacyFilter;
-import com.dinodig.reaction.AppSwitchAdapter;
 import com.dinodig.tracking.DinoDigTrackingEngine;
 import com.dinodig.tracking.TrackingResult;
 
@@ -82,24 +81,16 @@ public final class ActivityTrackingService {
         }
 
         if (collectEvents && result.applicationChange().isPresent()) {
-            var allowed = filter == null
-                    ? result.applicationChange()
-                    : result.applicationChange().flatMap(change -> AppSwitchAdapter.adapt(change, filter))
-                            .map(event -> result.applicationChange().orElseThrow());
-            allowed.ifPresent(change -> {
-                try {
-                    database.recordApplicationChange(change);
-                } catch (SQLException exception) {
-                    throw new DatabaseWriteException(exception);
-                }
-            });
+            var change = result.applicationChange().orElseThrow();
+            boolean allowed = filter == null
+                    || (filter.allowsApp(change.previousApplication())
+                    && filter.allowsApp(change.currentApplication()));
+            if (allowed) {
+                database.recordApplicationChange(change);
+            }
         }
 
         return result;
-    }
-
-    private static final class DatabaseWriteException extends RuntimeException {
-        DatabaseWriteException(SQLException cause) { super(cause); }
     }
 
     public long getTotalActiveSeconds() throws SQLException {
