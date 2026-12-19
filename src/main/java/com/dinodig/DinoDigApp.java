@@ -2,6 +2,7 @@ package com.dinodig;
 
 import com.dinodig.database.ActivityDatabase;
 import com.dinodig.database.ActivityTrackingService;
+import com.dinodig.game.ExcavationGameService;
 import com.dinodig.browser.BrowserBridgeServer;
 import com.dinodig.browser.BrowserTabModel;
 import com.dinodig.browser.BrowserEvent;
@@ -32,11 +33,14 @@ import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
+import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -67,6 +71,7 @@ public class DinoDigApp extends Application {
 
     // Activity tracking and local database
     private ActivityTrackingService trackingService;
+    private ExcavationGameService gameService;
     private ScheduledExecutorService trackingExecutor;
     private volatile TrackingResult latestTrackingResult;
 
@@ -174,6 +179,13 @@ public void start(Stage stage) {
             privacySettings = privacySettingsStore.load();
             privacyFilter = new PrivacyFilter(() -> privacySettings);
             activityPipeline = new ActivityPipeline(privacyFilter, new ReactionEngine());
+            gameService = new ExcavationGameService(databasePath);
+            gameService.initialize();
+            gameService.setPrivacyFilter(privacyFilter);
+            activityPipeline.addListener(event -> {
+                try { gameService.record(event); }
+                catch (SQLException failure) { System.err.println("DinoDig game save failed: " + failure.getMessage()); }
+            });
             browserToken = loadOrCreateBrowserToken(dataDirectory.resolve("browser.token"));
             browserTabModel = new BrowserTabModel();
             try {
@@ -355,9 +367,9 @@ public void start(Stage stage) {
         shell.setLeft(createSidebar());
         switch (page) {
             case "Dashboard" -> showDashboard();
-            case "Excavation" -> showSimplePage("Excavation site", "Your activity will gradually uncover a hidden world.", "The first dig site is being prepared.", "Excavation gameplay is coming online in the next development stage.");
-            case "Collection" -> showSimplePage("Fossil collection", "Every discovery will have a home in your museum.", "Your museum is waiting", "Fossils, display cases and reconstructed skeletons will appear here.");
-            case "Activity" -> showSimplePage("Activity timeline", "A privacy-first view of your computer activity.", "No activity recorded yet", "Once activity tracking is enabled, your focus sessions and supported file actions will appear here.");
+            case "Excavation" -> showExcavationPage();
+            case "Collection" -> showCollectionPage();
+            case "Activity" -> showActivityPage();
             case "Settings" -> showSettingsPage();
             default -> showDashboard();
         }
@@ -512,6 +524,7 @@ public void start(Stage stage) {
         return generated;
     }
 
+
     private void showSettingsPage() {
         pageTitle.setText("Settings");
         pageSubtitle.setText("Control what DinoDig can observe on this device.");
@@ -534,6 +547,36 @@ public void start(Stage stage) {
         Button save = new Button("Save privacy settings");
         save.getStyleClass().add("primary-button");
         Label status = new Label("Settings are stored locally on this device.");
+
+        TextField appExclusion = new TextField();
+        appExclusion.setPromptText("Executable to exclude, e.g. game.exe");
+        TextField folderExclusion = new TextField();
+        folderExclusion.setPromptText("Folder path to exclude, e.g. C:\\Users\\You\\Private");
+        Label exclusionsHeading = new Label("Exclusions");
+        exclusionsHeading.getStyleClass().add("panel-title");
+        VBox exclusions = new VBox(8);
+        for (String app : privacySettings.excludedApps()) exclusions.getChildren().add(muted("Excluded app: " + app));
+        for (String folder : privacySettings.excludedFolders()) exclusions.getChildren().add(muted("Excluded folder: " + folder));
+        Button addApp = new Button("Add app exclusion");
+        addApp.setOnAction(event -> {
+            if (!appExclusion.getText().isBlank()) {
+                var apps = new java.util.HashSet<>(privacySettings.excludedApps());
+                apps.add(appExclusion.getText().trim().toLowerCase(java.util.Locale.ROOT));
+                privacySettings = privacySettings.withExcludedApps(apps);
+                try { privacySettingsStore.save(privacySettings); status.setText("App exclusion saved."); appExclusion.clear(); showSettingsPage(); }
+                catch (IOException failure) { status.setText("Could not save exclusion: " + failure.getMessage()); }
+            }
+        });
+        Button addFolder = new Button("Add folder exclusion");
+        addFolder.setOnAction(event -> {
+            if (!folderExclusion.getText().isBlank()) {
+                var foldersList = new java.util.ArrayList<>(privacySettings.excludedFolders());
+                foldersList.add(folderExclusion.getText().trim());
+                privacySettings = privacySettings.withExcludedFolders(foldersList);
+                try { privacySettingsStore.save(privacySettings); status.setText("Folder exclusion saved."); folderExclusion.clear(); showSettingsPage(); }
+                catch (IOException failure) { status.setText("Could not save exclusion: " + failure.getMessage()); }
+            }
+        });
         save.setOnAction(event -> {
             PrivacySettings updated = new PrivacySettings(paused.isSelected(),
                     privateMode.isSelected(), files.isSelected(), folders.isSelected(),
@@ -544,21 +587,19 @@ public void start(Stage stage) {
                         || privacySettings.privateMode() != updated.privateMode()
                         || privacySettings.browserTracking() != updated.browserTracking();
                 privacySettings = updated;
-                if (resetBrowserSession && browserTabModel != null) {
-                    browserTabModel = new BrowserTabModel();
-                }
+                if (resetBrowserSession && browserTabModel != null) browserTabModel = new BrowserTabModel();
                 status.setText("Privacy settings saved.");
             } catch (IOException ex) {
                 status.setText("Could not save settings: " + ex.getMessage());
             }
         });
+
         Label browserTitle = new Label("Chrome / Edge connection");
         browserTitle.getStyleClass().add("panel-title");
         Label instructions = new Label("Load the browser-extension folder as an unpacked extension. Paste this connection key into its settings. The key stays on this device.");
         instructions.setWrapText(true);
         Label token = new Label(browserToken);
         token.setWrapText(true);
-        token.setUserData(browserToken);
         token.setStyle("-fx-font-family: monospace; -fx-font-size: 11px;");
         Button copy = new Button("Copy connection key");
         copy.setOnAction(event -> {
@@ -567,9 +608,147 @@ public void start(Stage stage) {
             javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
             status.setText("Connection key copied.");
         });
+
+        Button deleteHistory = new Button("Delete all local activity and game progress");
+        deleteHistory.setOnAction(event -> {
+            Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
+                    "This permanently deletes active-time totals, app-switch history, activity categories, excavation points and fossil discoveries from this device. Continue?",
+                    ButtonType.CANCEL, ButtonType.OK);
+            confirmation.setHeaderText("Delete DinoDig history?");
+            confirmation.showAndWait().filter(choice -> choice == ButtonType.OK).ifPresent(choice -> {
+                try {
+                    if (trackingService != null) trackingService.deleteHistory();
+                    if (gameService != null) gameService.deleteProgress();
+                    status.setText("Local activity and game progress deleted.");
+                    refreshDashboardData();
+                } catch (SQLException failure) {
+                    status.setText("Could not delete all data: " + failure.getMessage());
+                }
+            });
+        });
         panel.getChildren().addAll(heading, paused, privateMode, files, folders, browser,
-                save, status, new Separator(), browserTitle, instructions, token, copy);
+                save, status, new Separator(), exclusionsHeading, appExclusion, addApp,
+                folderExclusion, addFolder, exclusions, new Separator(), browserTitle,
+                instructions, token, copy, new Separator(), deleteHistory);
         pageContent.getChildren().add(panel);
+    }
+
+    private void showExcavationPage() {
+        pageTitle.setText("Excavation");
+        pageSubtitle.setText("Your real computer exploration gradually uncovers the dig site.");
+        pageContent.getChildren().clear();
+        try {
+            var snapshot = gameService.snapshot();
+            VBox panel = new VBox(14);
+            panel.getStyleClass().add("panel");
+            panel.setPadding(new Insets(26));
+            Label eyebrow = new Label("ACTIVE EXCAVATION SITE");
+            eyebrow.getStyleClass().add("eyebrow");
+            Label points = new Label(snapshot.points() + " excavation points");
+            points.getStyleClass().add("hero-title");
+            Label progressText = new Label(snapshot.nextFossil() == null
+                    ? "Every fossil in this site has been discovered."
+                    : snapshot.pointsToNext() + " points until " + snapshot.nextFossil().name());
+            progressText.getStyleClass().add("body-copy");
+            ProgressBar progress = new ProgressBar(snapshot.progress());
+            progress.getStyleClass().add("dig-progress");
+            progress.setMaxWidth(Double.MAX_VALUE);
+            Label rules = new Label("Explore folders, open supported files and navigate browser tabs. Points have a daily cap and event cooldowns to discourage repetitive farming. App switching alone does not earn points.");
+            rules.getStyleClass().add("body-copy");
+            rules.setWrapText(true);
+            Button collection = new Button("View fossil collection");
+            collection.getStyleClass().add("primary-button");
+            collection.setOnAction(e -> navigate("Collection"));
+            panel.getChildren().addAll(eyebrow, points, progressText, progress, rules, collection);
+            pageContent.getChildren().add(panel);
+            sectionTitle("Site discoveries", snapshot.discovered().size() + " of " + snapshot.totalFossils() + " fossils found");
+            if (snapshot.discovered().isEmpty()) pageContent.getChildren().add(emptyMessage("No fossils uncovered yet", "Keep exploring naturally. Your first discovery will appear here."));
+            else for (var fossil : snapshot.discovered()) pageContent.getChildren().add(fossilCard(fossil.name(), fossil.description(), fossil.detail()));
+        } catch (SQLException ex) {
+            pageContent.getChildren().add(emptyMessage("Excavation unavailable", ex.getMessage()));
+        }
+    }
+
+    private void showCollectionPage() {
+        pageTitle.setText("Fossil collection");
+        pageSubtitle.setText("A growing museum of discoveries earned through real activity.");
+        pageContent.getChildren().clear();
+        try {
+            var snapshot = gameService.snapshot();
+            HBox summary = new HBox(14);
+            summary.getStyleClass().add("panel");
+            summary.setPadding(new Insets(20));
+            Label count = new Label(snapshot.discovered().size() + " / " + snapshot.totalFossils() + " discovered");
+            count.getStyleClass().add("hero-title");
+            Label points = muted(snapshot.points() + " total excavation points");
+            summary.getChildren().add(new VBox(6, count, points));
+            pageContent.getChildren().add(summary);
+            if (snapshot.discovered().isEmpty()) pageContent.getChildren().add(emptyMessage("Your museum is waiting", "The first fossil is waiting beneath the surface. Visit Excavation to see your progress."));
+            else for (var fossil : snapshot.discovered()) pageContent.getChildren().add(fossilCard(fossil.name(), fossil.description(), fossil.detail()));
+            if (snapshot.nextFossil() != null) pageContent.getChildren().add(fossilCard("Next discovery: " + snapshot.nextFossil().name(), snapshot.nextFossil().description(), snapshot.pointsToNext() + " more points to uncover it."));
+        } catch (SQLException ex) {
+            pageContent.getChildren().add(emptyMessage("Collection unavailable", ex.getMessage()));
+        }
+    }
+
+    private void showActivityPage() {
+        pageTitle.setText("Activity");
+        pageSubtitle.setText("A privacy-conscious summary. File names, folder paths, URLs and page titles are not stored here.");
+        pageContent.getChildren().clear();
+        try {
+            long seconds = trackingService == null ? 0 : trackingService.getTotalActiveSeconds();
+            long hours = seconds / 3600;
+            long minutes = (seconds % 3600) / 60;
+            VBox summary = new VBox(8);
+            summary.getStyleClass().add("panel");
+            summary.setPadding(new Insets(22));
+            Label time = new Label(hours + "h " + minutes + "m active time");
+            time.getStyleClass().add("hero-title");
+            Label note = muted("Active time is accumulated across sessions while DinoDig is running. Private Mode still counts active time but does not record activity events.");
+            note.setWrapText(true);
+            summary.getChildren().addAll(time, note);
+            pageContent.getChildren().add(summary);
+            var events = gameService.recentActivity(40);
+            sectionTitle("Recent supported activity", events.size() + " recent event categories");
+            if (events.isEmpty()) pageContent.getChildren().add(emptyMessage("No activity events yet", "Events appear when an enabled and supported activity source detects something."));
+            else for (var item : events) {
+                HBox row = new HBox(12);
+                row.getStyleClass().add("empty-row");
+                row.setAlignment(Pos.CENTER_LEFT);
+                Label kind = new Label(item.kind().replace('_', ' '));
+                kind.getStyleClass().add("panel-title");
+                Label when = muted(item.occurredAt().toString().replace('T', ' ').replace("Z", " UTC"));
+                Region push = new Region();
+                HBox.setHgrow(push, Priority.ALWAYS);
+                row.getChildren().addAll(kind, push, when);
+                pageContent.getChildren().add(row);
+            }
+        } catch (SQLException ex) {
+            pageContent.getChildren().add(emptyMessage("Activity unavailable", ex.getMessage()));
+        }
+    }
+
+    private VBox fossilCard(String name, String description, String detail) {
+        VBox card = new VBox(7);
+        card.getStyleClass().add("panel");
+        card.setPadding(new Insets(18));
+        Label title = new Label(name);
+        title.getStyleClass().add("panel-title");
+        Label copy = muted(description + " " + detail);
+        copy.setWrapText(true);
+        card.getChildren().addAll(title, copy);
+        return card;
+    }
+
+    private VBox emptyMessage(String title, String detail) {
+        VBox card = new VBox(7);
+        card.getStyleClass().add("empty-row");
+        Label heading = new Label(title);
+        heading.getStyleClass().add("panel-title");
+        Label copy = muted(detail);
+        copy.setWrapText(true);
+        card.getChildren().addAll(heading, copy);
+        return card;
     }
 
     private void showSimplePage(String title, String subtitle, String message, String detail) {

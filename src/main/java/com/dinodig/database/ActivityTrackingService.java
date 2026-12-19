@@ -93,6 +93,11 @@ public final class ActivityTrackingService {
         return result;
     }
 
+    public synchronized void deleteHistory() throws SQLException {
+        database.deleteTrackingHistory();
+        lastSavedActiveSeconds = trackingSource.get().snapshot().activeSeconds();
+    }
+
     public long getTotalActiveSeconds() throws SQLException {
         return database.getTotalActiveSeconds();
     }

@@ -16,15 +16,15 @@ Legend: **Implemented** = code exists. **Auto-tested** = automated tests pass.
 | 7 | Tracking connected to JavaFX | Implemented; Windows-CI verified for compilation/tests, real desktop verification pending |
 | 8 | Dinosaur reactions and animations | Dashboard and floating companion share one evolution-aware renderer. App-switch/idle reactions integrated. File, folder and browser event pipelines are now connected; real-world reaction tuning pending. |
 | 9 | File Explorer / file activity | Folder navigation classifier and Windows Shell activity source implemented. Windows-CI verified. File-open detection depends on Recent Items plus matching window title; close is inferred from two missing snapshots. Not universal and not yet verified on the user's desktop. |
-| 10 | Excavation, fossils, collection | Pending |
+| 10 | Excavation, fossils, collection | First playable slice implemented on Stage D: persistent activity-driven points, cooldowns, daily cap, threshold-based fossil unlocks, Collection and Excavation pages. Windows CI passed; dig-site animations/rewards/polish remain. |
 | 11 | Evolution and rewards | Evolution thresholds and shared egg/cracking/hatching/baby/young/adult visuals implemented and auto-tested. Reward integration pending. |
-| 12 | Dashboard statistics and settings | Basic privacy settings UI implemented (pause, Private Mode, file/folder/browser toggles, browser token). Excavation, Collection and Activity pages remain placeholders; exclusions editor and delete-history controls pending. |
-| 13 | Full testing, privacy, performance | Privacy model/store and persistence rules implemented. Pause, Private Mode, app exclusions, folder exclusions and source toggles are applied in tracking paths. Settings coverage and real-device privacy/performance verification remain. |
+| 12 | Dashboard statistics and settings | Excavation, Collection and Activity pages now display live persisted data. Settings include pause/private mode/source toggles, app/folder exclusions, browser key and confirmation-gated local history/game deletion. Windows UI verification pending. |
+| 13 | Full testing, privacy, performance | Central source filtering now honors the folder toggle; game/timeline persistence is behind the privacy pipeline and stores event categories only. Deletion controls and additional tests added; Windows CI and real-device privacy/performance verification pending. |
 | 14 | EXE / ZIP packaging, GitHub release | Pending |
 
-## Latest automated validation
+## Stage D validation status\n\nStage D is under review in [PR #3](https://github.com/AnirudhSingh1245/DinoDig/pull/3). Its Windows CI run is queued/in progress; no Stage D test result is claimed until that run completes.\n\n## Latest automated validation
 
-Windows GitHub Actions run **#16** passed:
+The Stage C Windows GitHub Actions run **#16** passed:
 - Java: **78 tests, 0 failures, 0 errors, 0 skipped**.
 - Chrome/Edge extension: **3 Node tests passed**.
 - Windows runner: Java 21, Node 22.

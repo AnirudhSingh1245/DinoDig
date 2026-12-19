@@ -160,7 +160,14 @@ public final class WindowsShellActivitySource implements AutoCloseable {
             if (tab > 0) {
                 try {
                     long pid = Long.parseLong(decoded.substring(0, tab));
-                    windowSnapshot.put(pid, decoded.substring(tab + 1));
+                    String executable = ProcessHandle.of(pid).flatMap(handle ->
+                            handle.info().command()).map(command -> {
+                                String normalized = command.replace('\\', '/');
+                                return normalized.substring(normalized.lastIndexOf('/') + 1);
+                            }).orElse("");
+                    if (executable.isBlank() || privacy.allowsApp(executable)) {
+                        windowSnapshot.put(pid, decoded.substring(tab + 1));
+                    }
                 } catch (NumberFormatException ignored) { }
             }
         } else if ("B".equals(kind)) {
