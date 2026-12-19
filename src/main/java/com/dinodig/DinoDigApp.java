@@ -181,6 +181,7 @@ public void start(Stage stage) {
             activityPipeline = new ActivityPipeline(privacyFilter, new ReactionEngine());
             gameService = new ExcavationGameService(databasePath);
             gameService.initialize();
+            gameService.setPrivacyFilter(privacyFilter);
             activityPipeline.addListener(event -> {
                 try { gameService.record(event); }
                 catch (SQLException failure) { System.err.println("DinoDig game save failed: " + failure.getMessage()); }
