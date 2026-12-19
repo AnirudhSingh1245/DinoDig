@@ -46,6 +46,7 @@ public final class ExcavationGameService {
             s.execute("CREATE TABLE IF NOT EXISTS game_progress (id INTEGER PRIMARY KEY CHECK(id = 1), points INTEGER NOT NULL DEFAULT 0)");
             s.execute("CREATE TABLE IF NOT EXISTS game_daily_points (day TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0)");
             s.execute("CREATE TABLE IF NOT EXISTS fossil_discoveries (fossil_key TEXT PRIMARY KEY, discovered_at TEXT NOT NULL)");
+            s.execute("CREATE TABLE IF NOT EXISTS game_activity_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, occurred_at TEXT NOT NULL)");
             s.execute("INSERT OR IGNORE INTO game_progress(id, points) VALUES(1, 0)");
         }
         unlockAvailableFossils();
@@ -53,9 +54,14 @@ public final class ExcavationGameService {
 
     /** Called only after ActivityPipeline has applied the user's privacy choices. */
     public synchronized void record(ActivityEvent event) throws SQLException {
+        long now = event.atMillis();
+        try (Connection c = connect(); PreparedStatement p = c.prepareStatement("INSERT INTO game_activity_events(kind, occurred_at) VALUES(?, ?)")) {
+            p.setString(1, event.kind().name());
+            p.setString(2, Instant.ofEpochMilli(now).toString());
+            p.executeUpdate();
+        }
         int points = pointsFor(event.kind());
         if (points == 0) return;
-        long now = event.atMillis();
         Long previous = lastAwarded.get(event.kind());
         if (previous != null && now - previous < EVENT_COOLDOWN_MILLIS) return;
         lastAwarded.put(event.kind(), now);
@@ -145,8 +151,22 @@ public final class ExcavationGameService {
         return new Snapshot(points, discovered, next, remaining, progress);
     }
 
+    public synchronized List<ActivityRecord> recentActivity(int limit) throws SQLException {
+        if (limit < 1) throw new IllegalArgumentException("Limit must be positive");
+        List<ActivityRecord> rows = new ArrayList<>();
+        try (Connection c = connect(); PreparedStatement p = c.prepareStatement(
+                "SELECT kind, occurred_at FROM game_activity_events ORDER BY id DESC LIMIT ?")) {
+            p.setInt(1, limit);
+            try (ResultSet rs = p.executeQuery()) {
+                while (rs.next()) rows.add(new ActivityRecord(rs.getString(1), Instant.parse(rs.getString(2))));
+            }
+        }
+        return List.copyOf(rows);
+    }
+
     public synchronized void deleteProgress() throws SQLException {
         try (Connection c = connect(); Statement s = c.createStatement()) {
+            s.executeUpdate("DELETE FROM game_activity_events");
             s.executeUpdate("DELETE FROM game_daily_points");
             s.executeUpdate("DELETE FROM fossil_discoveries");
             s.executeUpdate("UPDATE game_progress SET points = 0 WHERE id = 1");
@@ -154,6 +174,7 @@ public final class ExcavationGameService {
         lastAwarded.clear();
     }
 
+    public record ActivityRecord(String kind, Instant occurredAt) {}
     public record Fossil(String key, String name, String description, int requiredPoints, String detail) {}
     public record Snapshot(int points, List<Fossil> discovered, Fossil nextFossil,
                            int pointsToNext, double progress) {
