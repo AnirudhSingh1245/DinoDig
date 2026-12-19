@@ -46,7 +46,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 Emit 'W' ($p.Id.ToString() + [char]9 + $p.MainWindowTitle)
               }
               Emit 'B' 'windows-end'
-              Get-ChildItem -LiteralPath $recent -Filter '*.lnk' -File | ForEach-Object {
+              Get-ChildItem -LiteralPath $recent -Filter '*.lnk' -File | Where-Object { $_.LastWriteTimeUtc -gt [DateTime]::UtcNow.AddMinutes(-5) } | ForEach-Object {
                 try {
                   $stamp = $_.LastWriteTimeUtc.Ticks
                   if (!$seen.ContainsKey($_.FullName) -or $seen[$_.FullName] -ne $stamp) {
