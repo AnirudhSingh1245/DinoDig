@@ -38,6 +38,7 @@ public final class ActivityPipeline {
     private boolean sourceAllowed(ActivityKind kind) {
         return switch (kind) {
             case FILE_OPENED, FILE_CLOSED -> privacy.allowsFiles();
+            case FOLDER_OPENED, FOLDER_ENTERED_CHILD, FOLDER_RETURNED_PARENT, FOLDER_DEEP_DIVE -> privacy.allowsFolder("C:/DinoDig-Privacy-Check");
             case TAB_OPENED, TAB_SWITCHED, TAB_LINK_OPENED, TAB_GROUP_NAVIGATED, TAB_CLOSED -> privacy.allowsBrowser();
             default -> true;
         };
