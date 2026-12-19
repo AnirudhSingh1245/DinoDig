@@ -298,10 +298,10 @@ public final class ExcavationGameService {
         }
         DigSiteSnapshot before = digSiteSnapshot();
         if (before.currentLayer() < 0) {
-            return new DigResult(false, false, "The next excavation layer is still locked.", before);
+            return new DigResult(false, false, "The next excavation layer is still locked.", before, List.of());
         }
         if (before.dugTiles().contains(tileIndex)) {
-            return new DigResult(false, false, "This patch has already been excavated.", before);
+            return new DigResult(false, false, "This patch has already been excavated.", before, List.of());
         }
         int layer = before.currentLayer();
         Set<String> beforeDiscovered = new HashSet<>();
