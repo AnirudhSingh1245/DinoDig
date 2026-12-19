@@ -69,3 +69,36 @@
 .mood-label { -fx-text-fill: #8DDB9B; -fx-font-size: 12px; -fx-font-weight: 700; }
 .empty-row { -fx-padding: 17; -fx-alignment: CENTER_LEFT; }
 .empty-mark { -fx-text-fill: #83D394; -fx-font-size: 22px; -fx-padding: 0 5 0 0; }
+
+.dig-tile {
+    -fx-background-color: linear-gradient(to bottom, #725A3B, #4B3B2B);
+    -fx-border-color: #A98A5E;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-text-fill: #F3E6CB;
+    -fx-font-size: 14px;
+    -fx-font-weight: 900;
+    -fx-cursor: hand;
+}
+.dig-tile:hover {
+    -fx-background-color: linear-gradient(to bottom, #92734A, #665035);
+    -fx-border-color: #D2B27B;
+}
+.dig-tile:pressed {
+    -fx-background-color: #3D3025;
+}
+.dig-tile-cleared {
+    -fx-background-color: #1F3829;
+    -fx-border-color: #6AB47A;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-text-fill: #9BE4A8;
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+}
+.dig-feedback {
+    -fx-text-fill: #9BE4A8;
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+}
