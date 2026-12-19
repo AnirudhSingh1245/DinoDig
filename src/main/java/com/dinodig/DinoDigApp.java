@@ -476,7 +476,8 @@ public void start(Stage stage) {
             long totalSeconds = trackingService.getTotalActiveSeconds();
             latestEvolutionProgress = evolutionEngine.calculate(totalSeconds);
             long activeMinute = totalSeconds / 60;
-            if (gameService != null && activeMinute != lastAchievementRefreshMinute) {
+            if (gameService != null && !privacySettings.paused() && !privacySettings.privateMode()
+                    && activeMinute != lastAchievementRefreshMinute) {
                 gameService.refreshAchievements(totalSeconds);
                 lastAchievementRefreshMinute = activeMinute;
             }
@@ -627,6 +628,7 @@ public void start(Stage stage) {
                 try {
                     if (trackingService != null) trackingService.deleteHistory();
                     if (gameService != null) gameService.deleteProgress();
+                    lastAchievementRefreshMinute = -1;
                     status.setText("Local activity and game progress deleted.");
                     refreshDashboardData();
                 } catch (SQLException failure) {
@@ -715,6 +717,11 @@ public void start(Stage stage) {
                 grid.add(tile, i % 3, i / 3);
             }
 
+            if (excavationFeedback.startsWith("Fossil discovered:")) {
+                Label reveal = new Label("✦  NEW FOSSIL REVEALED  ✦");
+                reveal.getStyleClass().add("fossil-reveal");
+                panel.getChildren().add(reveal);
+            }
             Label feedback = new Label(excavationFeedback);
             feedback.getStyleClass().add("dig-feedback");
             feedback.setWrapText(true);
