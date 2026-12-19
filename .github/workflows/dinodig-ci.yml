@@ -2,7 +2,7 @@ name: DinoDig Windows CI
 
 on:
   push:
-    branches: [main, stage-b-companion-integration, stage-c-windows-explorer-detection, stage-d-excavation-collection]
+    branches: [main, stage-b-companion-integration, stage-c-windows-explorer-detection, stage-d-excavation-collection, stage-e-interactive-excavation-rewards]
   pull_request:
     branches: [main]
 
