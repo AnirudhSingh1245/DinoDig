@@ -42,7 +42,9 @@ jobs:
             throw "Expected four Windows JavaFX module JARs, found $($javafxModules.Count)."
           }
           $javafxModules | Copy-Item -Destination "target/package/modules"
+          Get-ChildItem "target/package/input" -Filter "javafx-*.jar" | Remove-Item -Force
           Write-Host "Prepared JavaFX modules: $($javafxModules.Name -join ', ')"
+          Write-Host "Removed JavaFX JARs from the application classpath input; they will load only as named modules."
       - name: Create Windows app image
         shell: pwsh
         run: |
@@ -68,6 +70,9 @@ jobs:
           $cfg = Get-Content "target/package/dist/DinoDig/app/DinoDig.cfg" -Raw
           if ($cfg -notmatch [regex]::Escape("java-options=--module-path=$" + "APPDIR/../modules")) {
             throw "Packaged launcher does not point to the isolated JavaFX modules directory."
+          }
+          if ($cfg -match "(?m)^app\.classpath=.*javafx-") {
+            throw "JavaFX JARs must not also be present on the application classpath."
           }
           $moduleDir = "target/package/dist/DinoDig/modules"
           $moduleJars = @(Get-ChildItem $moduleDir -Filter "*.jar")
