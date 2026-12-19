@@ -125,4 +125,15 @@ class PrivacyTest {
         Files.write(bad, new byte[]{(byte) 0x5C, 0x75, 0x00, 0x7A}); // malformed unicode escape sequence
         assertEquals(PrivacySettings.defaults(), new PrivacySettingsStore(bad).load());
     }
+    @Test
+    void pipelineHonoursFolderAndBrowserSourceTogglesIndependently() {
+        var folderPipeline = new ActivityPipeline(filter, new ReactionEngine(() -> 20_000L));
+        settings.set(settings.get().withFolderTracking(false).withBrowserTracking(true));
+        assertTrue(folderPipeline.submit(ev(ActivityKind.FOLDER_OPENED)).isEmpty());
+
+        var browserPipeline = new ActivityPipeline(filter, new ReactionEngine(() -> 30_000L));
+        settings.set(settings.get().withFolderTracking(true).withBrowserTracking(false));
+        assertTrue(browserPipeline.submit(ev(ActivityKind.TAB_GROUP_NAVIGATED)).isEmpty());
+    }
+
 }
