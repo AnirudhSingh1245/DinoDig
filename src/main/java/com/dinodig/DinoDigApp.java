@@ -72,6 +72,7 @@ public class DinoDigApp extends Application {
     // Activity tracking and local database
     private ActivityTrackingService trackingService;
     private ExcavationGameService gameService;
+    private String excavationFeedback = "Choose a soil patch to begin digging.";
     private ScheduledExecutorService trackingExecutor;
     private volatile TrackingResult latestTrackingResult;
 
@@ -635,35 +636,84 @@ public void start(Stage stage) {
 
     private void showExcavationPage() {
         pageTitle.setText("Excavation");
-        pageSubtitle.setText("Your real computer exploration gradually uncovers the dig site.");
+        pageSubtitle.setText("Dig through layered soil. Your discoveries are saved locally.");
         pageContent.getChildren().clear();
         try {
             var snapshot = gameService.snapshot();
-            VBox panel = new VBox(14);
+            var site = gameService.digSiteSnapshot();
+            VBox panel = new VBox(16);
             panel.getStyleClass().add("panel");
-            panel.setPadding(new Insets(26));
-            Label eyebrow = new Label("ACTIVE EXCAVATION SITE");
+            panel.setPadding(new Insets(24));
+
+            Label eyebrow = new Label("FIELD SITE 01  /  PREHISTORIC BASIN");
             eyebrow.getStyleClass().add("eyebrow");
             Label points = new Label(snapshot.points() + " excavation points");
             points.getStyleClass().add("hero-title");
             Label progressText = new Label(snapshot.nextFossil() == null
-                    ? "Every fossil in this site has been discovered."
+                    ? "Every fossil in this collection has been discovered."
                     : snapshot.pointsToNext() + " points until " + snapshot.nextFossil().name());
             progressText.getStyleClass().add("body-copy");
             ProgressBar progress = new ProgressBar(snapshot.progress());
             progress.getStyleClass().add("dig-progress");
             progress.setMaxWidth(Double.MAX_VALUE);
-            Label rules = new Label("Explore folders, open supported files and navigate browser tabs. Points have a daily cap and event cooldowns to discourage repetitive farming. App switching alone does not earn points.");
-            rules.getStyleClass().add("body-copy");
-            rules.setWrapText(true);
+
+            Label layerTitle = new Label(site.currentLayer() >= 0
+                    ? "Excavation layer " + (site.currentLayer() + 1)
+                    : site.completedLayers() == site.totalLayers() ? "Site fully excavated" : "Next layer locked");
+            layerTitle.getStyleClass().add("panel-title");
+            Label instruction = new Label(site.currentLayer() >= 0
+                    ? "Choose any untouched patch. Each patch can be cleared once."
+                    : "Earn " + site.pointsNeeded() + " more exploration points to unlock the next soil layer.");
+            instruction.getStyleClass().add("body-copy");
+            instruction.setWrapText(true);
+
+            GridPane grid = new GridPane();
+            grid.setHgap(10);
+            grid.setVgap(10);
+            grid.setAlignment(Pos.CENTER);
+            for (int i = 0; i < 9; i++) {
+                final int tileIndex = i;
+                boolean dug = site.dugTiles().contains(i);
+                Button tile = new Button(dug ? "✓\nCLEARED" : "▦\nDIG");
+                tile.getStyleClass().add(dug ? "dig-tile-cleared" : "dig-tile");
+                tile.setPrefSize(112, 82);
+                tile.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+                tile.setDisable(site.currentLayer() < 0 || dug);
+                tile.setOnAction(event -> {
+                    try {
+                        var result = gameService.digTile(tileIndex);
+                        excavationFeedback = result.message();
+                        showExcavationPage();
+                    } catch (SQLException failure) {
+                        excavationFeedback = "The soil could not be saved: " + failure.getMessage();
+                        showExcavationPage();
+                    }
+                });
+                grid.add(tile, i % 3, i / 3);
+            }
+
+            Label feedback = new Label(excavationFeedback);
+            feedback.getStyleClass().add("dig-feedback");
+            feedback.setWrapText(true);
+            Label layerProgress = muted(site.completedLayers() + " of " + site.totalLayers()
+                    + " layers completed  •  " + site.dugTiles().size() + " / 9 patches cleared");
             Button collection = new Button("View fossil collection");
             collection.getStyleClass().add("primary-button");
-            collection.setOnAction(e -> navigate("Collection"));
-            panel.getChildren().addAll(eyebrow, points, progressText, progress, rules, collection);
+            collection.setOnAction(event -> navigate("Collection"));
+            panel.getChildren().addAll(eyebrow, points, progressText, progress,
+                    layerTitle, instruction, grid, feedback, layerProgress, collection);
             pageContent.getChildren().add(panel);
-            sectionTitle("Site discoveries", snapshot.discovered().size() + " of " + snapshot.totalFossils() + " fossils found");
-            if (snapshot.discovered().isEmpty()) pageContent.getChildren().add(emptyMessage("No fossils uncovered yet", "Keep exploring naturally. Your first discovery will appear here."));
-            else for (var fossil : snapshot.discovered()) pageContent.getChildren().add(fossilCard(fossil.name(), fossil.description(), fossil.detail()));
+
+            sectionTitle("Site discoveries", snapshot.discovered().size() + " of "
+                    + snapshot.totalFossils() + " fossils found");
+            if (snapshot.discovered().isEmpty()) {
+                pageContent.getChildren().add(emptyMessage("No fossils uncovered yet",
+                        "Keep exploring naturally. Activity earns points; digging clears the site but does not generate points."));
+            } else {
+                for (var fossil : snapshot.discovered()) {
+                    pageContent.getChildren().add(fossilCard(fossil.name(), fossil.description(), fossil.detail()));
+                }
+            }
         } catch (SQLException ex) {
             pageContent.getChildren().add(emptyMessage("Excavation unavailable", ex.getMessage()));
         }
