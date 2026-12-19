@@ -159,4 +159,60 @@ class ActivityTrackingServiceTest {
                 "Application changes involving an excluded app must not be stored");
     }
 
+    @Test
+    void privateModeCountsActiveTimeButDoesNotPersistEvents() throws Exception {
+        ActivityDatabase database = new ActivityDatabase(
+                temporaryDirectory.resolve("private-mode.db"));
+        ApplicationChangeEvent hidden = new ApplicationChangeEvent(
+                "chrome.exe", "private.exe", Instant.parse("2026-12-19T05:30:00Z"));
+        ApplicationChangeEvent visible = new ApplicationChangeEvent(
+                "chrome.exe", "notepad.exe", Instant.parse("2026-12-19T05:31:00Z"));
+        List<TrackingResult> samples = List.of(
+                new TrackingResult(new TrackingSnapshot(0, true, "chrome.exe", 0), Optional.empty()),
+                new TrackingResult(new TrackingSnapshot(10, true, "private.exe", 0), Optional.of(hidden)),
+                new TrackingResult(new TrackingSnapshot(15, true, "notepad.exe", 0), Optional.of(visible)));
+        AtomicInteger index = new AtomicInteger();
+        ActivityTrackingService service = new ActivityTrackingService(
+                database, () -> samples.get(index.getAndIncrement()));
+        AtomicReference<PrivacySettings> settings = new AtomicReference<>(PrivacySettings.defaults());
+        service.setPrivacyFilter(new PrivacyFilter(settings::get));
+        service.initialize();
+
+        service.sampleAndPersist();
+        settings.set(settings.get().withPrivateMode(true));
+        service.sampleAndPersist();
+        settings.set(settings.get().withPrivateMode(false));
+        service.sampleAndPersist();
+
+        assertEquals(15, service.getTotalActiveSeconds(),
+                "Private Mode suppresses history but does not pause active-time evolution");
+        var events = service.getRecentApplicationChanges(10);
+        assertEquals(1, events.size());
+        assertEquals("notepad.exe", events.get(0).currentApplication());
+    }
+
+    @Test
+    void deletingHistoryResetsThePersistenceBaseline() throws Exception {
+        ActivityDatabase database = new ActivityDatabase(
+                temporaryDirectory.resolve("delete-baseline.db"));
+        List<TrackingResult> samples = List.of(
+                new TrackingResult(new TrackingSnapshot(0, true, "chrome.exe", 0), Optional.empty()),
+                new TrackingResult(new TrackingSnapshot(5, true, "chrome.exe", 0), Optional.empty()),
+                new TrackingResult(new TrackingSnapshot(5, true, "chrome.exe", 0), Optional.empty()),
+                new TrackingResult(new TrackingSnapshot(7, true, "chrome.exe", 0), Optional.empty()));
+        AtomicInteger index = new AtomicInteger();
+        ActivityTrackingService service = new ActivityTrackingService(
+                database, () -> samples.get(index.getAndIncrement()));
+        service.initialize();
+        service.sampleAndPersist();
+        service.sampleAndPersist();
+        assertEquals(5, service.getTotalActiveSeconds());
+
+        service.deleteHistory();
+        service.sampleAndPersist();
+
+        assertEquals(2, service.getTotalActiveSeconds(),
+                "Deleted history must not reappear from the pre-deletion in-memory counter");
+    }
+
 }
