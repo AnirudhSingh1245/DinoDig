@@ -2,7 +2,6 @@ package com.dinodig;
 
 import com.dinodig.database.ActivityDatabase;
 import com.dinodig.database.ActivityTrackingService;
-import com.dinodig.event.ActivityKind;
 import com.dinodig.privacy.PrivacyFilter;
 import com.dinodig.privacy.PrivacySettings;
 import com.dinodig.privacy.PrivacySettingsStore;
@@ -394,7 +393,7 @@ public void start(Stage stage) {
         companionTitle.getStyleClass().add("panel-title");
         moodValue = new Label("Curious and ready");
         moodValue.getStyleClass().add("mood-label");
-        moodCopy = new Label("Your dinosaur will react to your real computer activity once tracking is enabled.");
+        moodCopy = new Label("Your dinosaur reacts to supported computer activity and rests when you step away.");
         moodCopy.getStyleClass().add("body-copy");
         moodCopy.setWrapText(true);
         companion.getChildren().addAll(companionTitle, moodValue, moodCopy);
@@ -516,66 +515,6 @@ public void start(Stage stage) {
         region.setMinHeight(height);
         region.setPrefHeight(height);
         return region;
-    }
-
-    private static class DinoCanvas extends Canvas {
-        private static final String[] PIXELS = {
-            ".....DDDD.......",
-            "...DDGGGGDD.....",
-            "..DGGGGGGGGD....",
-            ".DGGGGGGGGGGD...",
-            ".DGGWWGGGGGGGD..",
-            ".DGGWB GGGGGGD..".replace(" ", ""),
-            ".DGGGGGGGGGGGD..",
-            "..DGGCCCCGGGD...",
-            "...DGGCCCCGD....",
-            "...DGGGGGGGD....",
-            "..DGGD..DGGGD...",
-            ".DDD......DDD..."
-        };
-
-        DinoCanvas() {
-            super(250, 205);
-            drawDino();
-        }
-
-        private void drawDino() {
-            GraphicsContext g = getGraphicsContext2D();
-            g.clearRect(0, 0, getWidth(), getHeight());
-            g.setFill(Color.web("#1A2924"));
-            g.fillOval(27, 168, 196, 20);
-
-            double pixel = 12;
-            double startX = 28;
-            double startY = 22 + (DinoDigAppHolder.bounce());
-            for (int row = 0; row < PIXELS.length; row++) {
-                String line = PIXELS[row];
-                for (int col = 0; col < line.length(); col++) {
-                    char c = line.charAt(col);
-                    if (c == '.') continue;
-                    Color color = switch (c) {
-                        case 'G' -> Color.web("#75C987");
-                        case 'D' -> Color.web("#286B4B");
-                        case 'C' -> Color.web("#E7D9A9");
-                        case 'W' -> Color.web("#F6F3E8");
-                        case 'B' -> Color.web("#17221D");
-                        default -> Color.TRANSPARENT;
-                    };
-                    g.setFill(color);
-                    g.fillRect(startX + col * pixel, startY + row * pixel, pixel, pixel);
-                }
-            }
-            g.setFill(Color.web("#F6F3E8"));
-            g.fillRect(startX + 4 * pixel, startY + 4 * pixel, 5, 5);
-            g.setFill(Color.web("#17221D"));
-            g.fillRect(startX + 5 * pixel, startY + 5 * pixel, 4, 4);
-            g.setFill(Color.web("#E7D9A9"));
-            g.fillRect(startX + 11 * pixel, startY + 8 * pixel, 12, 5);
-        }
-    }
-
-    private static class DinoDigAppHolder {
-        static double bounce() { return 0; }
     }
 
     public static void main(String[] args) {
@@ -837,8 +776,10 @@ public void start(Stage stage) {
             switch (active.reaction()) {
                 case SNIFF_FILE -> { g.translate(4 * pulse, 1 * pulse); g.rotate(5 * pulse); }
                 case FILE_CLOSE_NOD -> { g.translate(0, 3 * pulse); g.rotate(7 * pulse); }
-                case HEAD_TURN, TURN_TO_TAB -> g.rotate(11 * pulse);
-                case LOOK_BACK -> g.rotate(-10 * pulse);
+                case HEAD_TURN, TURN_TO_TAB -> g.rotate(
+                        (active.direction() == com.dinodig.event.Direction.LEFT ? -11 : 11) * pulse);
+                case LOOK_BACK -> g.rotate(
+                        (active.direction() == com.dinodig.event.Direction.LEFT ? 10 : -10) * pulse);
                 case INVESTIGATE -> { g.translate(6 * pulse, 0); g.scale(1 + 0.025 * pulse, 1); }
                 case DIG -> { g.translate(0, -5 * Math.abs(Math.sin(p * Math.PI * 4)) * pulse); g.rotate(4 * pulse); }
                 case LOOK_UP -> g.translate(0, -7 * pulse);
