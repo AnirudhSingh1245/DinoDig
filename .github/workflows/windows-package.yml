@@ -44,7 +44,6 @@ jobs:
             --input "target/package/input" `
             --main-jar "dinodig-1.0.0.jar" `
             --main-class "com.dinodig.DinoDigApp" `
-            --class-path "*" `
             --java-options "--module-path=$APPDIR/app --add-modules=javafx.controls,javafx.fxml" `
             --dest "target/package/dist"
           if (!(Test-Path "target/package/dist/DinoDig/DinoDig.exe")) {
