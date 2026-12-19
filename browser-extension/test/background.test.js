@@ -38,7 +38,6 @@ test("sends structural events with the token to loopback only", async () => {
     assert.strictEqual(s.init.headers["X-DinoDig-Token"], "tok");
     assert.doesNotMatch(s.init.body, /secret|Private|https?:|title|url/i);
   }
-  fs.writeFileSync("/tmp/ext-bodies.json", JSON.stringify(sent.map((s) => s.init.body)));
 });
 
 test("sends nothing when disabled or without a token", async () => {

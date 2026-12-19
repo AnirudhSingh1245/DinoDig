@@ -2,6 +2,14 @@ package com.dinodig;
 
 import com.dinodig.database.ActivityDatabase;
 import com.dinodig.database.ActivityTrackingService;
+import com.dinodig.privacy.PrivacyFilter;
+import com.dinodig.privacy.PrivacySettings;
+import com.dinodig.privacy.PrivacySettingsStore;
+import com.dinodig.reaction.ActivityPipeline;
+import com.dinodig.reaction.AppSwitchAdapter;
+import com.dinodig.reaction.CompanionState;
+import com.dinodig.reaction.Posture;
+import com.dinodig.reaction.ReactionEngine;
 import com.dinodig.tracking.DinoDigTrackingEngine;
 import com.dinodig.tracking.TrackingResult;
 import com.dinodig.evolution.DinoEvolutionEngine;
@@ -65,6 +73,9 @@ public class DinoDigApp extends Application {
     private Canvas dashboardDinoCanvas;
     private volatile DinoEvolutionProgress latestEvolutionProgress;
     private final DinoEvolutionEngine evolutionEngine = new DinoEvolutionEngine();
+    private volatile PrivacySettings privacySettings = PrivacySettings.defaults();
+    private PrivacyFilter privacyFilter;
+    private ActivityPipeline activityPipeline;
     @Override
 public void start(Stage stage) {
         shell = new BorderPane();
@@ -100,6 +111,7 @@ public void start(Stage stage) {
                 new KeyFrame(Duration.millis(420), event -> {
                     dinoBounce = dinoBounce == 0 ? 3 : 0;
                     shell.requestLayout();
+                    renderDashboardDino();
                 })
         );
 
@@ -141,6 +153,12 @@ public void start(Stage stage) {
             Path databasePath =
                     dataDirectory.resolve("dinodig.db");
 
+            PrivacySettingsStore settingsStore = new PrivacySettingsStore(
+                    dataDirectory.resolve("privacy.properties"));
+            privacySettings = settingsStore.load();
+            privacyFilter = new PrivacyFilter(() -> privacySettings);
+            activityPipeline = new ActivityPipeline(privacyFilter, new ReactionEngine());
+
             ActivityDatabase database =
                     new ActivityDatabase(databasePath);
 
@@ -151,6 +169,7 @@ public void start(Stage stage) {
                     new ActivityTrackingService(database, engine);
 
             trackingService.initialize();
+            trackingService.setPrivacyFilter(privacyFilter);
 
             trackingExecutor =
                     Executors.newSingleThreadScheduledExecutor(task -> {
@@ -163,8 +182,15 @@ public void start(Stage stage) {
 
             trackingExecutor.scheduleAtFixedRate(() -> {
                 try {
-                    latestTrackingResult =
-                            trackingService.sampleAndPersist();
+                    latestTrackingResult = trackingService.sampleAndPersist();
+                    TrackingResult sample = latestTrackingResult;
+                    if (sample != null && privacyFilter != null
+                            && privacyFilter.collectingEvents()) {
+                        sample.applicationChange().flatMap(change ->
+                                AppSwitchAdapter.adapt(change, privacyFilter))
+                                .ifPresent(activityPipeline::submit);
+                        activityPipeline.engine().reportIdle(sample.snapshot().idleSeconds());
+                    }
 
                 } catch (SQLException exception) {
                     System.err.println(
@@ -326,8 +352,9 @@ public void start(Stage stage) {
         begin.setOnAction(event -> navigate("Excavation"));
         intro.getChildren().addAll(eyebrow, headline, description, begin);
 
-        DinoCanvas dino = new DinoCanvas();
-        StackPane dinoWrap = new StackPane(dino);
+        dashboardDinoCanvas = new Canvas(250, 205);
+        renderDashboardDino();
+        StackPane dinoWrap = new StackPane(dashboardDinoCanvas);
         dinoWrap.setMinWidth(260);
         HBox.setHgrow(intro, Priority.ALWAYS);
         welcome.getChildren().addAll(intro, dinoWrap);
@@ -337,7 +364,7 @@ public void start(Stage stage) {
                 statCard("FOCUS TIME", "0 min", "Tracked active time"),
                 statCard("APP SWITCHES", "0", "Recent application changes"),
                 statCard("DIG PROGRESS", "0%", "First layer untouched"),
-                statCard("DINO STAGE", "Baby", "A new companion"));
+                statCard("DINO STAGE", "Egg", "0 minutes of active use"));
         for (javafx.scene.Node node : stats.getChildren()) HBox.setHgrow(node, Priority.ALWAYS);
 
         HBox lower = new HBox(14);
@@ -366,7 +393,7 @@ public void start(Stage stage) {
         companionTitle.getStyleClass().add("panel-title");
         moodValue = new Label("Curious and ready");
         moodValue.getStyleClass().add("mood-label");
-        moodCopy = new Label("Your dinosaur will react to your real computer activity once tracking is enabled.");
+        moodCopy = new Label("Your dinosaur reacts to supported computer activity and rests when you step away.");
         moodCopy.getStyleClass().add("body-copy");
         moodCopy.setWrapText(true);
         companion.getChildren().addAll(companionTitle, moodValue, moodCopy);
@@ -397,6 +424,16 @@ public void start(Stage stage) {
 
         try {
             long totalSeconds = trackingService.getTotalActiveSeconds();
+            latestEvolutionProgress = evolutionEngine.calculate(totalSeconds);
+            if (dinoStageValue != null) {
+                dinoStageValue.setText(latestEvolutionProgress.stage().displayName());
+            }
+            if (dinoStageCaption != null) {
+                dinoStageCaption.setText(latestEvolutionProgress.stageProgress() >= 1.0
+                        ? "Fully grown" : Math.round(latestEvolutionProgress.stageProgress() * 100)
+                        + "% through this stage");
+            }
+            renderDashboardDino();
             long hours = totalSeconds / 3600;
             long minutes = (totalSeconds % 3600) / 60;
 
@@ -450,8 +487,10 @@ public void start(Stage stage) {
         Label number = new Label(value);
         if (label.equals("FOCUS TIME")) focusTimeValue = number;
         if (label.equals("APP SWITCHES")) switchCountValue = number;
+        if (label.equals("DINO STAGE")) dinoStageValue = number;
         number.getStyleClass().add("stat-value");
         Label note = muted(caption);
+        if (label.equals("DINO STAGE")) dinoStageCaption = note;
         card.getChildren().addAll(name, number, note);
         return card;
     }
@@ -476,66 +515,6 @@ public void start(Stage stage) {
         region.setMinHeight(height);
         region.setPrefHeight(height);
         return region;
-    }
-
-    private static class DinoCanvas extends Canvas {
-        private static final String[] PIXELS = {
-            ".....DDDD.......",
-            "...DDGGGGDD.....",
-            "..DGGGGGGGGD....",
-            ".DGGGGGGGGGGD...",
-            ".DGGWWGGGGGGGD..",
-            ".DGGWB GGGGGGD..".replace(" ", ""),
-            ".DGGGGGGGGGGGD..",
-            "..DGGCCCCGGGD...",
-            "...DGGCCCCGD....",
-            "...DGGGGGGGD....",
-            "..DGGD..DGGGD...",
-            ".DDD......DDD..."
-        };
-
-        DinoCanvas() {
-            super(250, 205);
-            drawDino();
-        }
-
-        private void drawDino() {
-            GraphicsContext g = getGraphicsContext2D();
-            g.clearRect(0, 0, getWidth(), getHeight());
-            g.setFill(Color.web("#1A2924"));
-            g.fillOval(27, 168, 196, 20);
-
-            double pixel = 12;
-            double startX = 28;
-            double startY = 22 + (DinoDigAppHolder.bounce());
-            for (int row = 0; row < PIXELS.length; row++) {
-                String line = PIXELS[row];
-                for (int col = 0; col < line.length(); col++) {
-                    char c = line.charAt(col);
-                    if (c == '.') continue;
-                    Color color = switch (c) {
-                        case 'G' -> Color.web("#75C987");
-                        case 'D' -> Color.web("#286B4B");
-                        case 'C' -> Color.web("#E7D9A9");
-                        case 'W' -> Color.web("#F6F3E8");
-                        case 'B' -> Color.web("#17221D");
-                        default -> Color.TRANSPARENT;
-                    };
-                    g.setFill(color);
-                    g.fillRect(startX + col * pixel, startY + row * pixel, pixel, pixel);
-                }
-            }
-            g.setFill(Color.web("#F6F3E8"));
-            g.fillRect(startX + 4 * pixel, startY + 4 * pixel, 5, 5);
-            g.setFill(Color.web("#17221D"));
-            g.fillRect(startX + 5 * pixel, startY + 5 * pixel, 4, 4);
-            g.setFill(Color.web("#E7D9A9"));
-            g.fillRect(startX + 11 * pixel, startY + 8 * pixel, 12, 5);
-        }
-    }
-
-    private static class DinoDigAppHolder {
-        static double bounce() { return 0; }
     }
 
     public static void main(String[] args) {
@@ -596,11 +575,13 @@ public void start(Stage stage) {
                         boolean blink =
                                 ((int) (phase[0] * 2.0) % 42) < 2;
 
-                        drawDinoDigPet(g, Math.sin(phase[0]) * bounce, blink, currentEvolutionProgress());
+                        drawDinoDigPet(g, Math.sin(phase[0]) * bounce, blink,
+                                currentEvolutionProgress(), currentCompanionState());
+                        renderDashboardDino();
                     })
             );
             companionAnimation.setCycleCount(Animation.INDEFINITE);
-            drawDinoDigPet(g, 0, false, currentEvolutionProgress());
+            drawDinoDigPet(g, 0, false, currentEvolutionProgress(), currentCompanionState());
 
             // Place near the lower-right corner of the primary screen.
             javafx.geometry.Rectangle2D bounds =
@@ -617,15 +598,34 @@ public void start(Stage stage) {
         return progress != null ? progress : evolutionEngine.calculate(0);
     }
 
+    private CompanionState currentCompanionState() {
+        return activityPipeline == null
+                ? new CompanionState(Posture.AWAKE, java.util.Optional.empty())
+                : activityPipeline.engine().state();
+    }
+
+    private void renderDashboardDino() {
+        if (dashboardDinoCanvas == null) return;
+        GraphicsContext graphics = dashboardDinoCanvas.getGraphicsContext2D();
+        graphics.save();
+        graphics.scale(dashboardDinoCanvas.getWidth() / 190.0,
+                dashboardDinoCanvas.getHeight() / 150.0);
+        drawDinoDigPet(graphics, dinoBounce, false,
+                currentEvolutionProgress(), currentCompanionState());
+        graphics.restore();
+    }
+
     private void drawDinoDigPet(
             GraphicsContext g,
             double bob,
             boolean blink,
-            DinoEvolutionProgress evolution) {
+            DinoEvolutionProgress evolution,
+            CompanionState companionState) {
 
         g.clearRect(0, 0, 190, 150);
         g.save();
         g.translate(0, bob);
+        applyCompanionPose(g, companionState);
 
         DinoEvolutionStage stage = evolution.stage();
 
@@ -757,6 +757,39 @@ public void start(Stage stage) {
         g.fillOval(70, 76, 13, 7);
 
         g.restore();
+    }
+
+    /** Applies small, distinct body gestures while keeping both views in sync. */
+    private void applyCompanionPose(GraphicsContext g, CompanionState state) {
+        g.translate(95, 78);
+        if (state.posture() == Posture.SITTING) {
+            g.scale(1.0, 0.90);
+        } else if (state.posture() == Posture.SLEEPING) {
+            g.rotate(7);
+            g.scale(0.96, 0.88);
+        }
+
+        var active = state.reaction().orElse(null);
+        if (active != null) {
+            double p = active.progress(System.currentTimeMillis());
+            double pulse = Math.sin(Math.PI * p);
+            switch (active.reaction()) {
+                case SNIFF_FILE -> { g.translate(4 * pulse, 1 * pulse); g.rotate(5 * pulse); }
+                case FILE_CLOSE_NOD -> { g.translate(0, 3 * pulse); g.rotate(7 * pulse); }
+                case HEAD_TURN, TURN_TO_TAB -> g.rotate(
+                        (active.direction() == com.dinodig.event.Direction.LEFT ? -11 : 11) * pulse);
+                case LOOK_BACK -> g.rotate(
+                        (active.direction() == com.dinodig.event.Direction.LEFT ? 10 : -10) * pulse);
+                case INVESTIGATE -> { g.translate(6 * pulse, 0); g.scale(1 + 0.025 * pulse, 1); }
+                case DIG -> { g.translate(0, -5 * Math.abs(Math.sin(p * Math.PI * 4)) * pulse); g.rotate(4 * pulse); }
+                case LOOK_UP -> g.translate(0, -7 * pulse);
+                case TAB_EXPLORE -> g.translate(5 * pulse, -3 * pulse);
+                case TAB_CLOSE -> g.rotate(-5 * pulse);
+                case GLANCE_AT_APP -> g.rotate(4 * pulse);
+                case WAKE_UP -> { g.translate(0, -8 * pulse); g.scale(1 + 0.04 * pulse, 1 + 0.04 * pulse); }
+            }
+        }
+        g.translate(-95, -78);
     }
 }
 
