@@ -186,7 +186,7 @@ public final class ExcavationGameService {
 
 
     private static final int TILES_PER_LAYER = 9;
-    private static final int[] LAYER_UNLOCK_POINTS = {0, 26, 62, 114};
+    private static final int[] LAYER_UNLOCK_POINTS = {0, 24, 60, 114};
 
     public synchronized DigSiteSnapshot digSiteSnapshot() throws SQLException {
         int points = readPoints();
