@@ -145,7 +145,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 windowSnapshot.clear();
                 return;
             }
-            int tab = decoded.lastIndexOf('\\t');
+            int tab = decoded.lastIndexOf('\t');
             if (tab > 0) {
                 try { files.observeRecentFile(decoded.substring(0, tab), Long.parseLong(decoded.substring(tab + 1))); }
                 catch (NumberFormatException ignored) { }
@@ -156,7 +156,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 windowSnapshot.clear();
                 return;
             }
-            int tab = decoded.indexOf('\\t');
+            int tab = decoded.indexOf('\t');
             if (tab > 0) {
                 try {
                     long pid = Long.parseLong(decoded.substring(0, tab));
