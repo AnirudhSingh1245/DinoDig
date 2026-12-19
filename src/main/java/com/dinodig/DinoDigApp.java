@@ -12,6 +12,7 @@ import com.dinodig.reaction.Posture;
 import com.dinodig.reaction.ReactionEngine;
 import com.dinodig.tracking.DinoDigTrackingEngine;
 import com.dinodig.tracking.TrackingResult;
+import com.dinodig.tracking.WindowsShellActivitySource;
 import com.dinodig.evolution.DinoEvolutionEngine;
 import com.dinodig.evolution.DinoEvolutionProgress;
 import com.dinodig.evolution.DinoEvolutionStage;
@@ -76,6 +77,7 @@ public class DinoDigApp extends Application {
     private volatile PrivacySettings privacySettings = PrivacySettings.defaults();
     private PrivacyFilter privacyFilter;
     private ActivityPipeline activityPipeline;
+    private WindowsShellActivitySource windowsShellActivitySource;
     @Override
 public void start(Stage stage) {
         shell = new BorderPane();
@@ -158,6 +160,8 @@ public void start(Stage stage) {
             privacySettings = settingsStore.load();
             privacyFilter = new PrivacyFilter(() -> privacySettings);
             activityPipeline = new ActivityPipeline(privacyFilter, new ReactionEngine());
+            windowsShellActivitySource = new WindowsShellActivitySource(privacyFilter, activityPipeline::submit);
+            windowsShellActivitySource.start();
 
             ActivityDatabase database =
                     new ActivityDatabase(databasePath);
@@ -217,6 +221,10 @@ public void start(Stage stage) {
     }
 
     private void stopTracking() {
+        if (windowsShellActivitySource != null) {
+            windowsShellActivitySource.close();
+            windowsShellActivitySource = null;
+        }
         if (trackingExecutor != null) {
             trackingExecutor.shutdownNow();
             trackingExecutor = null;
