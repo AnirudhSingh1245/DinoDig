@@ -51,8 +51,18 @@ class ExcavationGameServiceTest {
         for (int i = 0; i < 3; i++) {
             game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 100_000L + i * 21_000L));
         }
+        var beforeDig = game.snapshot();
+        assertEquals(15, beforeDig.points());
+        assertTrue(beforeDig.discovered().isEmpty(),
+                "Point thresholds alone must not reveal fossils before excavation.");
+        assertEquals("trilobite", beforeDig.nextFossil().key());
+
+        ExcavationGameService.DigResult lastDig = null;
+        for (int i = 0; i < 9; i++) lastDig = game.digTile(i);
+        assertNotNull(lastDig);
+        assertTrue(lastDig.layerCompleted());
+        assertEquals(2, lastDig.newlyDiscovered().size());
         var snapshot = game.snapshot();
-        assertEquals(15, snapshot.points());
         assertEquals(2, snapshot.discovered().size());
         assertEquals("ammonite", snapshot.nextFossil().key());
     }
@@ -120,6 +130,51 @@ class ExcavationGameServiceTest {
         assertEquals(24, game.snapshot().points());
         assertEquals(1, game.digSiteSnapshot().currentLayer());
         assertFalse(game.digSiteSnapshot().locked());
+    }
+
+    
+    @Test
+    void fossilRevealAndAchievementsPersistAfterExcavation() throws Exception {
+        Path db = directory.resolve("rewards.db");
+        var game = new ExcavationGameService(db);
+        game.initialize();
+        game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 100_000));
+        for (int i = 0; i < 9; i++) {
+            var result = game.digTile(i);
+            if (i == 8) {
+                assertTrue(result.layerCompleted());
+                assertEquals(1, result.newlyDiscovered().size());
+                assertEquals("trilobite", result.newlyDiscovered().getFirst().key());
+            }
+        }
+        game.refreshAchievements(1800);
+        var keys = game.achievements().stream().map(ExcavationGameService.Achievement::key).toList();
+        assertTrue(keys.contains("first-dig"));
+        assertTrue(keys.contains("first-layer"));
+        assertTrue(keys.contains("first-fossil"));
+        assertTrue(keys.contains("evolution-baby"));
+
+        var reopened = new ExcavationGameService(db);
+        reopened.initialize();
+        assertTrue(reopened.achievements().stream()
+                .anyMatch(item -> item.key().equals("evolution-baby")));
+        assertEquals(1, reopened.snapshot().discovered().size());
+    }
+
+    @Test
+    void evolutionAchievementsUseActiveTimeMilestonesNotDigClicks() throws Exception {
+        var game = new ExcavationGameService(directory.resolve("evolution-rewards.db"));
+        game.initialize();
+        game.refreshAchievements(599);
+        assertTrue(game.achievements().isEmpty());
+        game.refreshAchievements(600);
+        assertTrue(game.achievements().stream()
+                .anyMatch(item -> item.key().equals("evolution-cracking")));
+        assertFalse(game.achievements().stream()
+                .anyMatch(item -> item.key().equals("evolution-baby")));
+        game.refreshAchievements(10800);
+        assertTrue(game.achievements().stream()
+                .anyMatch(item -> item.key().equals("evolution-adult")));
     }
 
     private ActivityEvent event(ActivityKind kind, long at) {

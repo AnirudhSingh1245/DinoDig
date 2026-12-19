@@ -13,14 +13,15 @@ A lightweight Windows desktop dinosaur companion that reacts to supported comput
 - Best-effort file-open/close inference using Windows Recent Items and matching visible window titles. This is not universal file-system open/close detection.
 - Optional Chrome/Edge Manifest V3 extension and localhost bridge. Browser tracking is off by default.
 - Activity-driven excavation points with per-event cooldowns and a daily cap.
-- Persistent 3×3 soil grids, layered excavation and fossil collection.
+- Persistent 3×3 soil grids, four excavation layers, and fossil reveals that require both activity points and completed digging.
+- Persistent achievements for first dig, completed layers, fossil collection and genuine active-time evolution milestones.
 - Local SQLite storage and privacy settings.
 
 ## Excavation gameplay
 
 Supported exploration events earn points. Repeated events are limited by cooldowns, and points are capped per day. Fossils unlock at progression thresholds.
 
-The Excavation page contains a 3×3 grid. Each soil patch can be cleared once per layer; cleared patches and completed layers persist locally. Digging itself does not award points, so repeatedly clicking the grid cannot be used to farm progression. Deeper layers unlock through normal supported activity.
+The Excavation page contains a 3×3 grid across four layers. Each soil patch can be cleared once per layer; cleared patches and completed layers persist locally. Digging itself does not award points, so repeatedly clicking the grid cannot be used to farm progression. Deeper layers unlock through normal supported activity. Fossils are revealed only when both their point threshold and required completed layer are reached. The Collection page also records persistent achievements for excavation, fossil discoveries and active-time evolution milestones.
 
 ## Privacy controls
 

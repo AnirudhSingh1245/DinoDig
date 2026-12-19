@@ -16,13 +16,17 @@ Legend: **Implemented** = code exists. **Auto-tested** = automated tests pass.
 | 7 | Tracking connected to JavaFX | Implemented; Windows-CI verified for compilation/tests, real desktop verification pending |
 | 8 | Dinosaur reactions and animations | Dashboard and floating companion share one evolution-aware renderer. App-switch/idle reactions integrated. File, folder and browser event pipelines are now connected; real-world reaction tuning pending. |
 | 9 | File Explorer / file activity | Folder navigation classifier and Windows Shell activity source implemented. Windows-CI verified. File-open detection depends on Recent Items plus matching window title; close is inferred from two missing snapshots. Not universal and not yet verified on the user's desktop. |
-| 10 | Excavation, fossils, collection | First playable slice implemented on Stage D: persistent activity-driven points, cooldowns, daily cap, threshold-based fossil unlocks, Collection and Excavation pages. Windows CI passed; dig-site animations/rewards/polish remain. |
-| 11 | Evolution and rewards | Evolution thresholds and shared egg/cracking/hatching/baby/young/adult visuals implemented and auto-tested. Reward integration pending. |
+| 10 | Excavation, fossils, collection | Persistent four-layer dig site, activity-gated layer unlocks, one-time tiles, fossil reveals gated by both points and completed layers, reveal feedback and persistent collection. Stage F Windows CI pending. |
+| 11 | Evolution and rewards | Genuine active-time evolution thresholds and shared dinosaur visuals remain unchanged. Persistent achievements now track active-time milestones, excavation layers and fossil collection; Stage F Windows CI pending. |
 | 12 | Dashboard statistics and settings | Excavation, Collection and Activity pages now display live persisted data. Settings include pause/private mode/source toggles, app/folder exclusions, browser key and confirmation-gated local history/game deletion. Windows UI verification pending. |
 | 13 | Full testing, privacy, performance | Central source filtering now honors the folder toggle; game/timeline persistence is behind the privacy pipeline and stores event categories only. Deletion controls and additional tests added; Windows CI and real-device privacy/performance verification pending. |
-| 14 | EXE / ZIP packaging, GitHub release | Pending |
+| 14 | EXE / ZIP packaging, GitHub release | Windows app-image and portable ZIP workflow passed on Stage E; public release and real Windows desktop verification remain pending. |
 
-## Stage D validation status\n\nStage D is under review in [PR #3](https://github.com/AnirudhSingh1245/DinoDig/pull/3). Its Windows CI run is queued/in progress; no Stage D test result is claimed until that run completes.\n\n## Latest automated validation
+## Stage F work in progress
+
+Stage F adds fossil reveals that require both earned activity points and completed excavation layers, persistent achievements for digging/collection/evolution milestones, and small reveal animations. The active-time evolution thresholds are unchanged. Windows CI is required before merging this stage.
+
+## Latest automated validation
 
 The Stage C Windows GitHub Actions run **#16** passed:
 - Java: **78 tests, 0 failures, 0 errors, 0 skipped**.

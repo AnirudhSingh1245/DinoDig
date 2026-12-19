@@ -102,3 +102,26 @@
     -fx-font-size: 11px;
     -fx-font-weight: 700;
 }
+
+
+.achievement-card {
+    -fx-background-color: #1A2B21;
+    -fx-background-radius: 11;
+    -fx-border-color: #365B40;
+    -fx-border-radius: 11;
+    -fx-padding: 16 18;
+    -fx-spacing: 6;
+}
+.achievement-title {
+    -fx-text-fill: #A7E8B0;
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+}
+.fossil-reveal {
+    -fx-text-fill: #E8C98E;
+    -fx-font-size: 12px;
+    -fx-font-weight: 900;
+    -fx-padding: 8 12;
+    -fx-background-color: #3A3020;
+    -fx-background-radius: 8;
+}
