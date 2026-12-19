@@ -25,6 +25,7 @@ import com.dinodig.evolution.DinoEvolutionStage;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.animation.ScaleTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -73,6 +74,7 @@ public class DinoDigApp extends Application {
     private ActivityTrackingService trackingService;
     private ExcavationGameService gameService;
     private String excavationFeedback = "Choose a soil patch to begin digging.";
+    private long lastAchievementRefreshMinute = -1;
     private ScheduledExecutorService trackingExecutor;
     private volatile TrackingResult latestTrackingResult;
 
@@ -473,6 +475,11 @@ public void start(Stage stage) {
         try {
             long totalSeconds = trackingService.getTotalActiveSeconds();
             latestEvolutionProgress = evolutionEngine.calculate(totalSeconds);
+            long activeMinute = totalSeconds / 60;
+            if (gameService != null && activeMinute != lastAchievementRefreshMinute) {
+                gameService.refreshAchievements(totalSeconds);
+                lastAchievementRefreshMinute = activeMinute;
+            }
             if (dinoStageValue != null) {
                 dinoStageValue.setText(latestEvolutionProgress.stage().displayName());
             }
@@ -683,7 +690,23 @@ public void start(Stage stage) {
                     try {
                         var result = gameService.digTile(tileIndex);
                         excavationFeedback = result.message();
-                        showExcavationPage();
+                        if (result.accepted()) {
+                            tile.setDisable(true);
+                            tile.getStyleClass().remove("dig-tile");
+                            tile.getStyleClass().add("dig-tile-cleared");
+                            tile.setText("✓\\nCLEARED");
+                            ScaleTransition reveal = new ScaleTransition(Duration.millis(170), tile);
+                            reveal.setFromX(1.0);
+                            reveal.setFromY(1.0);
+                            reveal.setToX(0.88);
+                            reveal.setToY(0.88);
+                            reveal.setAutoReverse(true);
+                            reveal.setCycleCount(2);
+                            reveal.setOnFinished(done -> showExcavationPage());
+                            reveal.play();
+                        } else {
+                            showExcavationPage();
+                        }
                     } catch (SQLException failure) {
                         excavationFeedback = "The soil could not be saved: " + failure.getMessage();
                         showExcavationPage();
@@ -735,7 +758,23 @@ public void start(Stage stage) {
             pageContent.getChildren().add(summary);
             if (snapshot.discovered().isEmpty()) pageContent.getChildren().add(emptyMessage("Your museum is waiting", "The first fossil is waiting beneath the surface. Visit Excavation to see your progress."));
             else for (var fossil : snapshot.discovered()) pageContent.getChildren().add(fossilCard(fossil.name(), fossil.description(), fossil.detail()));
-            if (snapshot.nextFossil() != null) pageContent.getChildren().add(fossilCard("Next discovery: " + snapshot.nextFossil().name(), snapshot.nextFossil().description(), snapshot.pointsToNext() + " more points to uncover it."));
+            if (snapshot.nextFossil() != null) {
+                String requirement = snapshot.pointsToNext() + " more points and excavation layer "
+                        + snapshot.nextFossil().requiredLayer() + " completed to reveal it.";
+                pageContent.getChildren().add(fossilCard("Awaiting discovery: " + snapshot.nextFossil().name(),
+                        snapshot.nextFossil().description(), requirement));
+            }
+            var achievements = gameService.achievements();
+            sectionTitle("Adventure achievements", achievements.size() + " milestones earned");
+            if (achievements.isEmpty()) {
+                pageContent.getChildren().add(emptyMessage("Your first milestone awaits",
+                        "Dig a soil patch, complete an excavation layer, discover a fossil or grow your dinosaur through genuine active use."));
+            } else {
+                for (var achievement : achievements) {
+                    pageContent.getChildren().add(achievementCard(achievement.title(),
+                            achievement.description(), achievement.unlockedAt().toString().replace('T', ' ').replace("Z", " UTC")));
+                }
+            }
         } catch (SQLException ex) {
             pageContent.getChildren().add(emptyMessage("Collection unavailable", ex.getMessage()));
         }
@@ -776,6 +815,18 @@ public void start(Stage stage) {
         } catch (SQLException ex) {
             pageContent.getChildren().add(emptyMessage("Activity unavailable", ex.getMessage()));
         }
+    }
+
+    private VBox achievementCard(String name, String description, String unlockedAt) {
+        VBox card = new VBox(6);
+        card.getStyleClass().add("achievement-card");
+        Label title = new Label("✦  " + name);
+        title.getStyleClass().add("achievement-title");
+        Label copy = muted(description);
+        copy.setWrapText(true);
+        Label date = muted("Unlocked " + unlockedAt);
+        card.getChildren().addAll(title, copy, date);
+        return card;
     }
 
     private VBox fossilCard(String name, String description, String detail) {
