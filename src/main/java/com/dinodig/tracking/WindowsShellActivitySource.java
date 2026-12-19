@@ -140,7 +140,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
 
         long now = System.currentTimeMillis();
         if ("D".equals(kind)) {
-            int tab = decoded.indexOf('\\t');
+            int tab = decoded.indexOf('\t');
             if (tab > 0) {
                 try {
                     long windowId = Long.parseLong(decoded.substring(0, tab));
@@ -158,7 +158,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 windowSnapshot.clear();
                 return;
             }
-            int tab = decoded.lastIndexOf('\\t');
+            int tab = decoded.lastIndexOf('\t');
             if (tab > 0) {
                 try { files.observeRecentFile(decoded.substring(0, tab), Long.parseLong(decoded.substring(tab + 1))); }
                 catch (NumberFormatException ignored) { }
@@ -169,13 +169,13 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 windowSnapshot.clear();
                 return;
             }
-            int tab = decoded.indexOf('\\t');
+            int tab = decoded.indexOf('\t');
             if (tab > 0) {
                 try {
                     long pid = Long.parseLong(decoded.substring(0, tab));
                     String executable = ProcessHandle.of(pid).flatMap(handle ->
                             handle.info().command()).map(command -> {
-                                String normalized = command.replace('\\\\', '/');
+                                String normalized = command.replace('\\', '/');
                                 return normalized.substring(normalized.lastIndexOf('/') + 1);
                             }).orElse("");
                     if (executable.isBlank() || privacy.allowsApp(executable)) {
