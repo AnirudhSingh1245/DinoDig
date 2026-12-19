@@ -44,7 +44,7 @@ jobs:
             --input "target/package/input" `
             --main-jar "dinodig-1.0.0.jar" `
             --main-class "com.dinodig.DinoDigApp" `
-            --java-options "--module-path=$APPDIR/app --add-modules=javafx.controls,javafx.fxml" `
+            --java-options "--module-path=`$APPDIR/app --add-modules=javafx.controls,javafx.fxml" `
             --dest "target/package/dist"
           if (!(Test-Path "target/package/dist/DinoDig/DinoDig.exe")) {
             throw "jpackage did not create the DinoDig.exe launcher."
@@ -55,7 +55,11 @@ jobs:
           $exe = Resolve-Path "target/package/dist/DinoDig/DinoDig.exe"
           $item = Get-Item $exe
           if ($item.Length -lt 100000) { throw "Packaged launcher is unexpectedly small." }
-          Write-Host "Packaged launcher verified: $($item.FullName)"
+          $cfg = Get-Content "target/package/dist/DinoDig/app/DinoDig.cfg" -Raw
+          if ($cfg -notmatch [regex]::Escape("java-options=--module-path=$" + "APPDIR/app")) {
+            throw "Packaged launcher module path is not APPDIR-relative."
+          }
+          Write-Host "Packaged launcher and APPDIR-relative module path verified: $($item.FullName)"
       - name: Create portable ZIP
         shell: pwsh
         run: |
