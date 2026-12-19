@@ -263,6 +263,10 @@ public void start(Stage stage) {
     }
 
     private void stopTracking() {
+        if (browserBridgeServer != null) {
+            browserBridgeServer.close();
+            browserBridgeServer = null;
+        }
         if (windowsShellActivitySource != null) {
             windowsShellActivitySource.close();
             windowsShellActivitySource = null;
