@@ -112,7 +112,8 @@ class ExcavationGameServiceTest {
         var game = new ExcavationGameService(directory.resolve("unlock.db"));
         game.initialize();
         for (int i = 0; i < 9; i++) game.digTile(i);
-        assertEquals(0, game.digSiteSnapshot().pointsNeeded() == 0 ? 1 : 0);
+        assertTrue(game.digSiteSnapshot().locked());
+        assertEquals(26, game.digSiteSnapshot().pointsNeeded());
         for (int i = 0; i < 6; i++) {
             game.record(event(ActivityKind.FOLDER_DEEP_DIVE, 500_000L + i * 21_000L));
         }
