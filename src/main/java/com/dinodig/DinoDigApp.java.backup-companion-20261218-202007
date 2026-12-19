@@ -1,0 +1,348 @@
+package com.dinodig;
+
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.Application;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.stage.Stage;
+import javafx.util.Duration;
+
+public class DinoDigApp extends Application {
+
+    private BorderPane shell;
+    private VBox pageContent;
+    private Label pageTitle;
+    private Label pageSubtitle;
+    private String activePage = "Dashboard";
+    private double dinoBounce = 0;
+
+    @Override
+    public void start(Stage stage) {
+        shell = new BorderPane();
+        shell.getStyleClass().add("app-shell");
+        shell.setLeft(createSidebar());
+        shell.setTop(createTopbar());
+
+        ScrollPane scroll = new ScrollPane();
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().add("content-scroll");
+        pageContent = new VBox(22);
+        pageContent.getStyleClass().add("page-content");
+        scroll.setContent(pageContent);
+        shell.setCenter(scroll);
+
+        showDashboard();
+
+        Scene scene = new Scene(shell, 1180, 780);
+        scene.getStylesheets().add(getClass().getResource("/com/dinodig/dinodig.css").toExternalForm());
+
+        stage.setTitle("DinoDig");
+        stage.setMinWidth(900);
+        stage.setMinHeight(650);
+        stage.setScene(scene);
+        stage.show();
+
+        Timeline idleAnimation = new Timeline(new KeyFrame(Duration.millis(420), event -> {
+            dinoBounce = dinoBounce == 0 ? 3 : 0;
+            shell.requestLayout();
+        }));
+        idleAnimation.setCycleCount(Animation.INDEFINITE);
+        idleAnimation.play();
+    }
+
+    private VBox createSidebar() {
+        VBox sidebar = new VBox(10);
+        sidebar.getStyleClass().add("sidebar");
+        sidebar.setPrefWidth(224);
+        sidebar.setPadding(new Insets(26, 16, 22, 16));
+
+        HBox brand = new HBox(11);
+        brand.setAlignment(Pos.CENTER_LEFT);
+        StackPane mark = new StackPane();
+        mark.getStyleClass().add("brand-mark");
+        Label markText = new Label("D");
+        markText.getStyleClass().add("brand-mark-text");
+        mark.getChildren().add(markText);
+        Label brandName = new Label("DinoDig");
+        brandName.getStyleClass().add("brand-name");
+        brand.getChildren().addAll(mark, brandName);
+
+        Label section = new Label("YOUR ADVENTURE");
+        section.getStyleClass().add("nav-section-label");
+
+        sidebar.getChildren().addAll(brand, spacer(28), section);
+        addNav(sidebar, "Dashboard", "01");
+        addNav(sidebar, "Excavation", "02");
+        addNav(sidebar, "Collection", "03");
+        addNav(sidebar, "Activity", "04");
+
+        Region push = new Region();
+        VBox.setVgrow(push, Priority.ALWAYS);
+        Label privacy = new Label("LOCAL-FIRST PRIVACY");
+        privacy.getStyleClass().add("privacy-title");
+        Label privacyText = new Label("Your activity stays on this device.");
+        privacyText.getStyleClass().add("privacy-copy");
+        privacyText.setWrapText(true);
+        sidebar.getChildren().addAll(push, privacy, privacyText);
+        addNav(sidebar, "Settings", "05");
+        return sidebar;
+    }
+
+    private void addNav(VBox sidebar, String name, String number) {
+        Button button = new Button(number + "    " + name);
+        button.getStyleClass().add("nav-button");
+        if (name.equals(activePage)) button.getStyleClass().add("nav-button-active");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(event -> navigate(name));
+        sidebar.getChildren().add(button);
+    }
+
+    private HBox createTopbar() {
+        HBox top = new HBox();
+        top.getStyleClass().add("topbar");
+        top.setAlignment(Pos.CENTER_LEFT);
+        top.setPadding(new Insets(18, 30, 18, 30));
+
+        VBox heading = new VBox(3);
+        pageTitle = new Label("Dashboard");
+        pageTitle.getStyleClass().add("topbar-title");
+        pageSubtitle = new Label("A little progress, one discovery at a time.");
+        pageSubtitle.getStyleClass().add("topbar-subtitle");
+        heading.getChildren().addAll(pageTitle, pageSubtitle);
+
+        Region push = new Region();
+        HBox.setHgrow(push, Priority.ALWAYS);
+        Label statusDot = new Label("â—");
+        statusDot.getStyleClass().add("status-dot");
+        Label status = new Label("Companion ready");
+        status.getStyleClass().add("status-label");
+        HBox statusPill = new HBox(8, statusDot, status);
+        statusPill.getStyleClass().add("status-pill");
+        statusPill.setAlignment(Pos.CENTER);
+        top.getChildren().addAll(heading, push, statusPill);
+        return top;
+    }
+
+    private void navigate(String page) {
+        activePage = page;
+        shell.setLeft(createSidebar());
+        switch (page) {
+            case "Dashboard" -> showDashboard();
+            case "Excavation" -> showSimplePage("Excavation site", "Your activity will gradually uncover a hidden world.", "The first dig site is being prepared.", "Excavation gameplay is coming online in the next development stage.");
+            case "Collection" -> showSimplePage("Fossil collection", "Every discovery will have a home in your museum.", "Your museum is waiting", "Fossils, display cases and reconstructed skeletons will appear here.");
+            case "Activity" -> showSimplePage("Activity timeline", "A privacy-first view of your computer activity.", "No activity recorded yet", "Once activity tracking is enabled, your focus sessions and supported file actions will appear here.");
+            case "Settings" -> showSimplePage("Settings", "Choose how DinoDig behaves on your desktop.", "Privacy controls are a priority", "Pause tracking, use private mode, manage exclusions and delete local data. These controls will be wired to the tracking engine in a later stage.");
+            default -> showDashboard();
+        }
+    }
+
+    private void showDashboard() {
+        pageTitle.setText("Dashboard");
+        pageSubtitle.setText("A little progress, one discovery at a time.");
+        pageContent.getChildren().clear();
+
+        HBox welcome = new HBox(20);
+        welcome.getStyleClass().add("hero-card");
+        welcome.setAlignment(Pos.CENTER_LEFT);
+        welcome.setPadding(new Insets(25, 28, 25, 28));
+
+        VBox intro = new VBox(10);
+        Label eyebrow = new Label("WELCOME TO YOUR DIG SITE");
+        eyebrow.getStyleClass().add("eyebrow");
+        Label headline = new Label("Your next discovery\nstarts with today.");
+        headline.getStyleClass().add("hero-title");
+        Label description = new Label("Stay focused, explore your computer, and help your little companion uncover ancient secrets.");
+        description.getStyleClass().add("body-copy");
+        description.setWrapText(true);
+        description.setMaxWidth(470);
+        Button begin = new Button("Explore excavation  â†’");
+        begin.getStyleClass().add("primary-button");
+        begin.setOnAction(event -> navigate("Excavation"));
+        intro.getChildren().addAll(eyebrow, headline, description, begin);
+
+        DinoCanvas dino = new DinoCanvas();
+        StackPane dinoWrap = new StackPane(dino);
+        dinoWrap.setMinWidth(260);
+        HBox.setHgrow(intro, Priority.ALWAYS);
+        welcome.getChildren().addAll(intro, dinoWrap);
+
+        Label statsHeading = sectionTitle("Your progress", "A snapshot of your adventure");
+        HBox stats = new HBox(14,
+                statCard("FOCUS TIME", "0 min", "Tracked active time"),
+                statCard("DISCOVERIES", "0", "Artifacts uncovered"),
+                statCard("DIG PROGRESS", "0%", "First layer untouched"),
+                statCard("DINO STAGE", "Baby", "A new companion"));
+        for (javafx.scene.Node node : stats.getChildren()) HBox.setHgrow(node, Priority.ALWAYS);
+
+        HBox lower = new HBox(14);
+        VBox progress = new VBox(15);
+        progress.getStyleClass().add("panel");
+        progress.setPadding(new Insets(22));
+        Label progressTitle = new Label("First excavation");
+        progressTitle.getStyleClass().add("panel-title");
+        Label progressCopy = new Label("Your first fossil is waiting beneath the surface.");
+        progressCopy.getStyleClass().add("body-copy");
+        ProgressBar bar = new ProgressBar(0);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        bar.getStyleClass().add("dig-progress");
+        HBox progressMeta = new HBox();
+        Label layer = muted("SURFACE LAYER");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Label percent = muted("0 / 100");
+        progressMeta.getChildren().addAll(layer, spacer, percent);
+        progress.getChildren().addAll(progressTitle, progressCopy, bar, progressMeta);
+
+        VBox companion = new VBox(12);
+        companion.getStyleClass().add("panel");
+        companion.setPadding(new Insets(22));
+        Label companionTitle = new Label("Companion status");
+        companionTitle.getStyleClass().add("panel-title");
+        Label mood = new Label("Curious and ready");
+        mood.getStyleClass().add("mood-label");
+        Label moodCopy = new Label("Your dinosaur will react to your real computer activity once tracking is enabled.");
+        moodCopy.getStyleClass().add("body-copy");
+        moodCopy.setWrapText(true);
+        companion.getChildren().addAll(companionTitle, mood, moodCopy);
+        HBox.setHgrow(progress, Priority.ALWAYS);
+        HBox.setHgrow(companion, Priority.ALWAYS);
+        lower.getChildren().addAll(progress, companion);
+
+        Label activityTitle = sectionTitle("Recent discoveries", "Your latest milestones will show up here");
+        HBox empty = new HBox(12);
+        empty.getStyleClass().add("empty-row");
+        Label emptyMark = new Label("â€”");
+        emptyMark.getStyleClass().add("empty-mark");
+        VBox emptyText = new VBox(3, new Label("The story begins here"), muted("No discoveries yet. Your first one is just ahead."));
+        ((Label) emptyText.getChildren().get(0)).getStyleClass().add("panel-title");
+        empty.getChildren().addAll(emptyMark, emptyText);
+
+        pageContent.getChildren().addAll(welcome, statsHeading, stats, lower, activityTitle, empty);
+    }
+
+    private void showSimplePage(String title, String subtitle, String message, String detail) {
+        pageTitle.setText(title);
+        pageSubtitle.setText(subtitle);
+        pageContent.getChildren().clear();
+        VBox panel = new VBox(14);
+        panel.getStyleClass().add("panel");
+        panel.setPadding(new Insets(30));
+        Label heading = new Label(message);
+        heading.getStyleClass().add("hero-title");
+        Label copy = new Label(detail);
+        copy.getStyleClass().add("body-copy");
+        copy.setWrapText(true);
+        copy.setMaxWidth(650);
+        panel.getChildren().addAll(heading, copy);
+        pageContent.getChildren().add(panel);
+    }
+
+    private VBox statCard(String label, String value, String caption) {
+        VBox card = new VBox(9);
+        card.getStyleClass().add("stat-card");
+        Label name = muted(label);
+        Label number = new Label(value);
+        number.getStyleClass().add("stat-value");
+        Label note = muted(caption);
+        card.getChildren().addAll(name, number, note);
+        return card;
+    }
+
+    private Label sectionTitle(String title, String subtitle) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("section-title");
+        Label sub = muted(subtitle);
+        VBox group = new VBox(4, heading, sub);
+        pageContent.getChildren().add(group);
+        return heading;
+    }
+
+    private Label muted(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("muted-copy");
+        return label;
+    }
+
+    private Region spacer(double height) {
+        Region region = new Region();
+        region.setMinHeight(height);
+        region.setPrefHeight(height);
+        return region;
+    }
+
+    private static class DinoCanvas extends Canvas {
+        private static final String[] PIXELS = {
+            ".....DDDD.......",
+            "...DDGGGGDD.....",
+            "..DGGGGGGGGD....",
+            ".DGGGGGGGGGGD...",
+            ".DGGWWGGGGGGGD..",
+            ".DGGWB GGGGGGD..".replace(" ", ""),
+            ".DGGGGGGGGGGGD..",
+            "..DGGCCCCGGGD...",
+            "...DGGCCCCGD....",
+            "...DGGGGGGGD....",
+            "..DGGD..DGGGD...",
+            ".DDD......DDD..."
+        };
+
+        DinoCanvas() {
+            super(250, 205);
+            drawDino();
+        }
+
+        private void drawDino() {
+            GraphicsContext g = getGraphicsContext2D();
+            g.clearRect(0, 0, getWidth(), getHeight());
+            g.setFill(Color.web("#1A2924"));
+            g.fillOval(27, 168, 196, 20);
+
+            double pixel = 12;
+            double startX = 28;
+            double startY = 22 + (DinoDigAppHolder.bounce());
+            for (int row = 0; row < PIXELS.length; row++) {
+                String line = PIXELS[row];
+                for (int col = 0; col < line.length(); col++) {
+                    char c = line.charAt(col);
+                    if (c == '.') continue;
+                    Color color = switch (c) {
+                        case 'G' -> Color.web("#75C987");
+                        case 'D' -> Color.web("#286B4B");
+                        case 'C' -> Color.web("#E7D9A9");
+                        case 'W' -> Color.web("#F6F3E8");
+                        case 'B' -> Color.web("#17221D");
+                        default -> Color.TRANSPARENT;
+                    };
+                    g.setFill(color);
+                    g.fillRect(startX + col * pixel, startY + row * pixel, pixel, pixel);
+                }
+            }
+            g.setFill(Color.web("#F6F3E8"));
+            g.fillRect(startX + 4 * pixel, startY + 4 * pixel, 5, 5);
+            g.setFill(Color.web("#17221D"));
+            g.fillRect(startX + 5 * pixel, startY + 5 * pixel, 4, 4);
+            g.setFill(Color.web("#E7D9A9"));
+            g.fillRect(startX + 11 * pixel, startY + 8 * pixel, 12, 5);
+        }
+    }
+
+    private static class DinoDigAppHolder {
+        static double bounce() { return 0; }
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+}
