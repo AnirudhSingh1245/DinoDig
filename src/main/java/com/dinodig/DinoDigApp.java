@@ -33,6 +33,8 @@ import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -575,8 +577,26 @@ public void start(Stage stage) {
             javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
             status.setText("Connection key copied.");
         });
+        Button deleteHistory = new Button("Delete all local activity and game progress");
+        deleteHistory.setOnAction(event -> {
+            Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
+                    "This permanently deletes active-time totals, app-switch history, activity categories, excavation points and fossil discoveries from this device. Continue?",
+                    ButtonType.CANCEL, ButtonType.OK);
+            confirmation.setHeaderText("Delete DinoDig history?");
+            confirmation.showAndWait().filter(choice -> choice == ButtonType.OK).ifPresent(choice -> {
+                try {
+                    if (trackingService != null) trackingService.deleteHistory();
+                    if (gameService != null) gameService.deleteProgress();
+                    status.setText("Local activity and game progress deleted.");
+                    refreshDashboardData();
+                } catch (SQLException failure) {
+                    status.setText("Could not delete all data: " + failure.getMessage());
+                }
+            });
+        });
         panel.getChildren().addAll(heading, paused, privateMode, files, folders, browser,
-                save, status, new Separator(), browserTitle, instructions, token, copy);
+                save, status, new Separator(), browserTitle, instructions, token, copy,
+                new Separator(), deleteHistory);
         pageContent.getChildren().add(panel);
     }
 
