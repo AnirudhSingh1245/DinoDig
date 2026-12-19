@@ -3,6 +3,8 @@ package com.dinodig.database;
 import com.dinodig.tracking.ApplicationChangeEvent;
 import com.dinodig.tracking.TrackingResult;
 import com.dinodig.tracking.TrackingSnapshot;
+import com.dinodig.privacy.PrivacyFilter;
+import com.dinodig.privacy.PrivacySettings;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -12,6 +14,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -121,4 +125,38 @@ class ActivityTrackingServiceTest {
                 service::sampleAndPersist
         );
     }
+    @Test
+    void pauseDoesNotBackfillActiveTimeAndExcludedAppsAreNotStored() throws Exception {
+        ActivityDatabase database = new ActivityDatabase(
+                temporaryDirectory.resolve("privacy.db"));
+
+        ApplicationChangeEvent excluded = new ApplicationChangeEvent(
+                "chrome.exe", "private.exe", Instant.parse("2026-12-19T05:30:00Z"));
+
+        List<TrackingResult> samples = List.of(
+                new TrackingResult(new TrackingSnapshot(0, true, "chrome.exe", 0), Optional.empty()),
+                new TrackingResult(new TrackingSnapshot(10, true, "private.exe", 0), Optional.of(excluded)),
+                new TrackingResult(new TrackingSnapshot(20, true, "chrome.exe", 0), Optional.of(excluded))
+        );
+        AtomicInteger index = new AtomicInteger();
+        ActivityTrackingService service = new ActivityTrackingService(
+                database, () -> samples.get(index.getAndIncrement()));
+
+        AtomicReference<PrivacySettings> settings = new AtomicReference<>(
+                PrivacySettings.defaults().withExcludedApps(Set.of("private.exe")));
+        service.setPrivacyFilter(new PrivacyFilter(settings::get));
+        service.initialize();
+
+        service.sampleAndPersist();
+        settings.set(settings.get().withPaused(true));
+        service.sampleAndPersist();
+        settings.set(settings.get().withPaused(false));
+        service.sampleAndPersist();
+
+        assertEquals(10, service.getTotalActiveSeconds(),
+                "Only the ten seconds after resuming should be counted");
+        assertTrue(service.getRecentApplicationChanges(10).isEmpty(),
+                "Application changes involving an excluded app must not be stored");
+    }
+
 }
