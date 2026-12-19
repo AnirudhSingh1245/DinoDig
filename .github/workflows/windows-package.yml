@@ -1,0 +1,70 @@
+name: DinoDig Windows Package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run automated tests
+        run: mvn --batch-mode --no-transfer-progress clean test
+      - name: Build application JAR
+        run: mvn --batch-mode --no-transfer-progress package -DskipTests
+      - name: Assemble runtime dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "target/package/input" | Out-Null
+          Copy-Item "target/dinodig-1.0.0.jar" "target/package/input/"
+          mvn --batch-mode --no-transfer-progress dependency:copy-dependencies "-DincludeScope=runtime" "-DoutputDirectory=target/package/input"
+      - name: Create Windows app image
+        shell: pwsh
+        run: |
+          jpackage `
+            --type app-image `
+            --name DinoDig `
+            --app-version 1.0.0 `
+            --vendor "DinoDig" `
+            --input "target/package/input" `
+            --main-jar "dinodig-1.0.0.jar" `
+            --main-class "com.dinodig.DinoDigApp" `
+            --class-path "*" `
+            --java-options "--module-path=$APPDIR/app --add-modules=javafx.controls,javafx.fxml" `
+            --dest "target/package/dist"
+          if (!(Test-Path "target/package/dist/DinoDig/DinoDig.exe")) {
+            throw "jpackage did not create the DinoDig.exe launcher."
+          }
+      - name: Smoke-test packaged launcher
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "target/package/dist/DinoDig/DinoDig.exe"
+          $item = Get-Item $exe
+          if ($item.Length -lt 100000) { throw "Packaged launcher is unexpectedly small." }
+          Write-Host "Packaged launcher verified: $($item.FullName)"
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "target/package/dist/DinoDig" -DestinationPath "target/DinoDig-Windows-x64.zip" -CompressionLevel Optimal
+      - name: Upload Windows package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DinoDig-Windows-x64
+          path: target/DinoDig-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
