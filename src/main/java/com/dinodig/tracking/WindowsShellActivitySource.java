@@ -1,0 +1,160 @@
+package com.dinodig.tracking;
+
+import com.dinodig.event.ActivityEvent;
+import com.dinodig.filesystem.FileWindowCorrelator;
+import com.dinodig.filesystem.FolderNavigationTracker;
+import com.dinodig.privacy.PrivacyFilter;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * Windows-only activity source. Uses the Windows Shell COM automation surface
+ * to observe Explorer folder locations and the Recent Items list. Full paths
+ * and window titles are processed in memory and never emitted as event labels.
+ *
+ * File close is an inference: it is emitted only after a previously matched
+ * document window disappears from two consecutive samples.
+ */
+public final class WindowsShellActivitySource implements AutoCloseable {
+    private static final String POWERSHELL_SCRIPT = """
+            $ErrorActionPreference = 'SilentlyContinue'
+            $shell = New-Object -ComObject Shell.Application
+            $wsh = New-Object -ComObject WScript.Shell
+            $recent = [Environment]::GetFolderPath('Recent')
+            $seen = @{}
+            function Emit([string]$kind, [string]$value) {
+              $bytes = [Text.Encoding]::UTF8.GetBytes($value)
+              [Console]::Out.WriteLine($kind + '|' + [Convert]::ToBase64String($bytes))
+            }
+            while ($true) {
+              foreach ($window in $shell.Windows()) {
+                try {
+                  if ([IO.Path]::GetFileName($window.FullName) -ieq 'explorer.exe') {
+                    $folder = $window.Document.Folder.Self.Path
+                    if ($folder) { Emit 'D' $folder }
+                  }
+                } catch {}
+              }
+              $visible = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle }
+              foreach ($p in $visible) {
+                Emit 'W' ($p.Id.ToString() + [char]9 + $p.MainWindowTitle)
+              }
+              Get-ChildItem -LiteralPath $recent -Filter '*.lnk' -File | ForEach-Object {
+                try {
+                  $stamp = $_.LastWriteTimeUtc.Ticks
+                  if (!$seen.ContainsKey($_.FullName) -or $seen[$_.FullName] -ne $stamp) {
+                    $shortcut = $wsh.CreateShortcut($_.FullName)
+                    $target = $shortcut.TargetPath
+                    if ($target -and (Test-Path -LiteralPath $target -PathType Leaf)) {
+                      Emit 'R' ($target + [char]9 + $stamp.ToString())
+                    }
+                    $seen[$_.FullName] = $stamp
+                  }
+                } catch {}
+              }
+              Start-Sleep -Milliseconds 1000
+            }
+            """;
+
+    private final PrivacyFilter privacy;
+    private final Consumer<ActivityEvent> sink;
+    private final FolderNavigationTracker folders = new FolderNavigationTracker();
+    private final FileWindowCorrelator files = new FileWindowCorrelator();
+    private volatile boolean running;
+    private volatile Process process;
+    private Thread worker;
+
+    public WindowsShellActivitySource(PrivacyFilter privacy, Consumer<ActivityEvent> sink) {
+        this.privacy = privacy;
+        this.sink = sink;
+    }
+
+    public synchronized void start() {
+        if (running || !isWindows()) return;
+        running = true;
+        worker = new Thread(this::runLoop, "DinoDig-Windows-Shell-Activity");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void runLoop() {
+        while (running) {
+            try {
+                ProcessBuilder builder = new ProcessBuilder(
+                        "powershell.exe", "-NoLogo", "-NoProfile",
+                        "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", POWERSHELL_SCRIPT);
+                builder.redirectErrorStream(true);
+                process = builder.start();
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while (running && (line = reader.readLine()) != null) handleLine(line);
+                }
+                process.waitFor();
+            } catch (IOException exception) {
+                if (running) System.err.println("DinoDig Windows activity source unavailable: " + exception.getClass().getSimpleName());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            } finally {
+                Process current = process;
+                process = null;
+                if (current != null) current.destroyForcibly();
+            }
+            if (running) {
+                try { Thread.sleep(3000); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+            }
+        }
+    }
+
+    private void handleLine(String line) {
+        if (!privacy.collectingEvents() || line == null) return;
+        int separator = line.indexOf('|');
+        if (separator != 1) return;
+        String kind = line.substring(0, 1);
+        String decoded;
+        try {
+            decoded = new String(java.util.Base64.getDecoder().decode(line.substring(2)), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException invalid) { return; }
+
+        long now = System.currentTimeMillis();
+        if ("D".equals(kind) && privacy.allowsFolder(decoded)) {
+            folders.observe(decoded, now).ifPresent(sink);
+        } else if ("R".equals(kind) && privacy.allowsFiles()) {
+            int tab = decoded.lastIndexOf('\t');
+            if (tab > 0) {
+                try { files.observeRecentFile(decoded.substring(0, tab), Long.parseLong(decoded.substring(tab + 1))); }
+                catch (NumberFormatException ignored) { }
+            }
+        } else if ("W".equals(kind) && privacy.allowsFiles()) {
+            int tab = decoded.indexOf('\t');
+            if (tab > 0) {
+                try {
+                    long pid = Long.parseLong(decoded.substring(0, tab));
+                    Map<Long, String> windows = new HashMap<>();
+                    windows.put(pid, decoded.substring(tab + 1));
+                    files.observeWindows(windows, now).forEach(sink);
+                } catch (NumberFormatException ignored) { }
+            }
+        }
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    }
+
+    @Override public synchronized void close() {
+        running = false;
+        Process current = process;
+        if (current != null) current.destroyForcibly();
+        if (worker != null) worker.interrupt();
+        folders.reset();
+    }
+}
