@@ -170,4 +170,12 @@ public final class ActivityDatabase {
 
         return events;
     }
+
+    public void deleteTrackingHistory() throws SQLException {
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("DELETE FROM application_events");
+            statement.executeUpdate("DELETE FROM daily_activity");
+        }
+    }
+
 }
