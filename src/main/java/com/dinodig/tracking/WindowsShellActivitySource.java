@@ -2,7 +2,7 @@ package com.dinodig.tracking;
 
 import com.dinodig.event.ActivityEvent;
 import com.dinodig.filesystem.FileWindowCorrelator;
-import com.dinodig.filesystem.FolderNavigationTracker;
+import com.dinodig.filesystem.FolderNavigationSessions;
 import com.dinodig.privacy.PrivacyFilter;
 
 import java.io.BufferedReader;
@@ -37,7 +37,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 try {
                   if ([IO.Path]::GetFileName($window.FullName) -ieq 'explorer.exe') {
                     $folder = $window.Document.Folder.Self.Path
-                    if ($folder) { Emit 'D' $folder }
+                    if ($folder) { Emit 'D' ($window.HWND.ToString() + [char]9 + $folder) }
                   }
                 } catch {}
               }
@@ -46,18 +46,24 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 Emit 'W' ($p.Id.ToString() + [char]9 + $p.MainWindowTitle)
               }
               Emit 'B' 'windows-end'
-              Get-ChildItem -LiteralPath $recent -Filter '*.lnk' -File | Where-Object { $_.LastWriteTimeUtc -gt [DateTime]::UtcNow.AddMinutes(-5) } | ForEach-Object {
+              $recentLinks = @(Get-ChildItem -LiteralPath $recent -Filter '*.lnk' -File | Where-Object { $_.LastWriteTimeUtc -gt [DateTime]::UtcNow.AddMinutes(-5) })
+              $activeRecent = @{}
+              foreach ($item in $recentLinks) {
+                $activeRecent[$item.FullName] = $true
                 try {
-                  $stamp = $_.LastWriteTimeUtc.Ticks
-                  if (!$seen.ContainsKey($_.FullName) -or $seen[$_.FullName] -ne $stamp) {
-                    $shortcut = $wsh.CreateShortcut($_.FullName)
+                  $stamp = $item.LastWriteTimeUtc.Ticks
+                  if (!$seen.ContainsKey($item.FullName) -or $seen[$item.FullName] -ne $stamp) {
+                    $shortcut = $wsh.CreateShortcut($item.FullName)
                     $target = $shortcut.TargetPath
                     if ($target -and (Test-Path -LiteralPath $target -PathType Leaf)) {
-                      Emit 'R' ($target + [char]9 + ([DateTimeOffset]$_.LastWriteTimeUtc).ToUnixTimeMilliseconds().ToString())
+                      Emit 'R' ($target + [char]9 + ([DateTimeOffset]$item.LastWriteTimeUtc).ToUnixTimeMilliseconds().ToString())
                     }
-                    $seen[$_.FullName] = $stamp
+                    $seen[$item.FullName] = $stamp
                   }
                 } catch {}
+              }
+              foreach ($key in @($seen.Keys)) {
+                if (!$activeRecent.ContainsKey($key)) { $seen.Remove($key) }
               }
               Start-Sleep -Milliseconds 1000
             }
@@ -65,7 +71,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
 
     private final PrivacyFilter privacy;
     private final Consumer<ActivityEvent> sink;
-    private final FolderNavigationTracker folders = new FolderNavigationTracker();
+    private final FolderNavigationSessions folders = new FolderNavigationSessions();
     private final FileWindowCorrelator files = new FileWindowCorrelator();
     private final Map<Long, String> windowSnapshot = new HashMap<>();
     private volatile boolean running;
@@ -134,10 +140,17 @@ public final class WindowsShellActivitySource implements AutoCloseable {
 
         long now = System.currentTimeMillis();
         if ("D".equals(kind)) {
-            if (privacy.allowsFolder(decoded)) {
-                folders.observe(decoded, now).ifPresent(sink);
-            } else {
-                folders.reset();
+            int tab = decoded.indexOf('\\t');
+            if (tab > 0) {
+                try {
+                    long windowId = Long.parseLong(decoded.substring(0, tab));
+                    String folderPath = decoded.substring(tab + 1);
+                    if (privacy.allowsFolder(folderPath)) {
+                        folders.observe(windowId, folderPath, now).ifPresent(sink);
+                    } else {
+                        folders.forgetWindow(windowId);
+                    }
+                } catch (NumberFormatException ignored) { }
             }
         } else if ("R".equals(kind)) {
             if (!privacy.allowsFiles()) {
@@ -145,7 +158,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 windowSnapshot.clear();
                 return;
             }
-            int tab = decoded.lastIndexOf('\t');
+            int tab = decoded.lastIndexOf('\\t');
             if (tab > 0) {
                 try { files.observeRecentFile(decoded.substring(0, tab), Long.parseLong(decoded.substring(tab + 1))); }
                 catch (NumberFormatException ignored) { }
@@ -156,13 +169,13 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 windowSnapshot.clear();
                 return;
             }
-            int tab = decoded.indexOf('\t');
+            int tab = decoded.indexOf('\\t');
             if (tab > 0) {
                 try {
                     long pid = Long.parseLong(decoded.substring(0, tab));
                     String executable = ProcessHandle.of(pid).flatMap(handle ->
                             handle.info().command()).map(command -> {
-                                String normalized = command.replace('\\', '/');
+                                String normalized = command.replace('\\\\', '/');
                                 return normalized.substring(normalized.lastIndexOf('/') + 1);
                             }).orElse("");
                     if (executable.isBlank() || privacy.allowsApp(executable)) {
