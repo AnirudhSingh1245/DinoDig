@@ -79,6 +79,8 @@ public final class FileWindowCorrelator {
 
     public synchronized int trackedFileCount() { return sessions.size(); }
 
+    public synchronized void reset() { sessions.clear(); }
+
     private static final class Session {
         private final String leafName;
         private long modifiedAtMillis;
