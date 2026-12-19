@@ -45,6 +45,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
               foreach ($p in $visible) {
                 Emit 'W' ($p.Id.ToString() + [char]9 + $p.MainWindowTitle)
               }
+              Emit 'B' 'windows-end'
               Get-ChildItem -LiteralPath $recent -Filter '*.lnk' -File | ForEach-Object {
                 try {
                   $stamp = $_.LastWriteTimeUtc.Ticks
@@ -69,6 +70,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
     private volatile boolean running;
     private volatile Process process;
     private Thread worker;
+    private final Map<Long, String> windowSnapshot = new HashMap<>();
 
     public WindowsShellActivitySource(PrivacyFilter privacy, Consumer<ActivityEvent> sink) {
         this.privacy = privacy;
