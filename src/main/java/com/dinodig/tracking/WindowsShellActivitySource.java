@@ -14,12 +14,12 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Windows-only activity source. Uses the Windows Shell COM automation surface
- * to observe Explorer folder locations and the Recent Items list. Full paths
- * and window titles are processed in memory and never emitted as event labels.
+ * Windows-only activity source. Uses Windows Shell COM automation to observe
+ * Explorer locations and Recent Items. Full paths and window titles are
+ * transient and never emitted as event labels.
  *
  * File close is an inference: it is emitted only after a previously matched
- * document window disappears from two consecutive samples.
+ * document window disappears from two complete consecutive snapshots.
  */
 public final class WindowsShellActivitySource implements AutoCloseable {
     private static final String POWERSHELL_SCRIPT = """
@@ -67,10 +67,10 @@ public final class WindowsShellActivitySource implements AutoCloseable {
     private final Consumer<ActivityEvent> sink;
     private final FolderNavigationTracker folders = new FolderNavigationTracker();
     private final FileWindowCorrelator files = new FileWindowCorrelator();
+    private final Map<Long, String> windowSnapshot = new HashMap<>();
     private volatile boolean running;
     private volatile Process process;
     private Thread worker;
-    private final Map<Long, String> windowSnapshot = new HashMap<>();
 
     public WindowsShellActivitySource(PrivacyFilter privacy, Consumer<ActivityEvent> sink) {
         this.privacy = privacy;
@@ -100,7 +100,8 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 }
                 process.waitFor();
             } catch (IOException exception) {
-                if (running) System.err.println("DinoDig Windows activity source unavailable: " + exception.getClass().getSimpleName());
+                if (running) System.err.println("DinoDig Windows activity source unavailable: "
+                        + exception.getClass().getSimpleName());
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 break;
@@ -108,6 +109,7 @@ public final class WindowsShellActivitySource implements AutoCloseable {
                 Process current = process;
                 process = null;
                 if (current != null) current.destroyForcibly();
+                resetTransientState();
             }
             if (running) {
                 try { Thread.sleep(3000); }
@@ -116,8 +118,12 @@ public final class WindowsShellActivitySource implements AutoCloseable {
         }
     }
 
-    private void handleLine(String line) {
-        if (!privacy.collectingEvents() || line == null) return;
+    private synchronized void handleLine(String line) {
+        if (!privacy.collectingEvents()) {
+            resetTransientState();
+            return;
+        }
+        if (line == null) return;
         int separator = line.indexOf('|');
         if (separator != 1) return;
         String kind = line.substring(0, 1);
@@ -127,25 +133,50 @@ public final class WindowsShellActivitySource implements AutoCloseable {
         } catch (IllegalArgumentException invalid) { return; }
 
         long now = System.currentTimeMillis();
-        if ("D".equals(kind) && privacy.allowsFolder(decoded)) {
-            folders.observe(decoded, now).ifPresent(sink);
-        } else if ("R".equals(kind) && privacy.allowsFiles()) {
-            int tab = decoded.lastIndexOf('\t');
+        if ("D".equals(kind)) {
+            if (privacy.allowsFolder(decoded)) {
+                folders.observe(decoded, now).ifPresent(sink);
+            } else {
+                folders.reset();
+            }
+        } else if ("R".equals(kind)) {
+            if (!privacy.allowsFiles()) {
+                files.reset();
+                windowSnapshot.clear();
+                return;
+            }
+            int tab = decoded.lastIndexOf('\\t');
             if (tab > 0) {
                 try { files.observeRecentFile(decoded.substring(0, tab), Long.parseLong(decoded.substring(tab + 1))); }
                 catch (NumberFormatException ignored) { }
             }
-        } else if ("W".equals(kind) && privacy.allowsFiles()) {
-            int tab = decoded.indexOf('\t');
+        } else if ("W".equals(kind)) {
+            if (!privacy.allowsFiles()) {
+                files.reset();
+                windowSnapshot.clear();
+                return;
+            }
+            int tab = decoded.indexOf('\\t');
             if (tab > 0) {
                 try {
                     long pid = Long.parseLong(decoded.substring(0, tab));
-                    Map<Long, String> windows = new HashMap<>();
-                    windows.put(pid, decoded.substring(tab + 1));
-                    files.observeWindows(windows, now).forEach(sink);
+                    windowSnapshot.put(pid, decoded.substring(tab + 1));
                 } catch (NumberFormatException ignored) { }
             }
+        } else if ("B".equals(kind)) {
+            if (privacy.allowsFiles()) {
+                files.observeWindows(Map.copyOf(windowSnapshot), now).forEach(sink);
+            } else {
+                files.reset();
+            }
+            windowSnapshot.clear();
         }
+    }
+
+    private synchronized void resetTransientState() {
+        folders.reset();
+        files.reset();
+        windowSnapshot.clear();
     }
 
     private static boolean isWindows() {
@@ -157,6 +188,6 @@ public final class WindowsShellActivitySource implements AutoCloseable {
         Process current = process;
         if (current != null) current.destroyForcibly();
         if (worker != null) worker.interrupt();
-        folders.reset();
+        resetTransientState();
     }
 }
