@@ -1,5 +1,7 @@
 package com.dinodig.database;
 
+import com.dinodig.privacy.PrivacyFilter;
+import com.dinodig.reaction.AppSwitchAdapter;
 import com.dinodig.tracking.DinoDigTrackingEngine;
 import com.dinodig.tracking.TrackingResult;
 
@@ -15,6 +17,7 @@ public final class ActivityTrackingService {
 
     private long lastSavedActiveSeconds;
     private boolean initialized;
+    private volatile PrivacyFilter privacyFilter;
 
     public ActivityTrackingService(
             ActivityDatabase database,
@@ -29,6 +32,11 @@ public final class ActivityTrackingService {
 
         this.database = Objects.requireNonNull(database);
         this.trackingSource = Objects.requireNonNull(trackingSource);
+    }
+
+    /** Applies the same privacy policy to persisted activity as to reactions. */
+    public void setPrivacyFilter(PrivacyFilter filter) {
+        this.privacyFilter = filter;
     }
 
     public synchronized void initialize()
@@ -56,29 +64,42 @@ public final class ActivityTrackingService {
         long currentSeconds =
                 result.snapshot().activeSeconds();
 
+        PrivacyFilter filter = privacyFilter;
+        boolean countTime = filter == null || filter.countingActiveTime();
+        boolean collectEvents = filter == null || filter.collectingEvents();
+
         if (currentSeconds >= lastSavedActiveSeconds) {
-
-            long newSeconds =
-                    currentSeconds - lastSavedActiveSeconds;
-
-            if (newSeconds > 0) {
+            long newSeconds = currentSeconds - lastSavedActiveSeconds;
+            if (countTime && newSeconds > 0) {
                 database.addActiveSeconds(newSeconds);
             }
-
+            // Always move the baseline. Paused time must never be backfilled
+            // when tracking resumes.
             lastSavedActiveSeconds = currentSeconds;
-
         } else {
             // The in-memory tracker was reset.
             lastSavedActiveSeconds = currentSeconds;
         }
 
-        if (result.applicationChange().isPresent()) {
-            database.recordApplicationChange(
-                    result.applicationChange().get()
-            );
+        if (collectEvents && result.applicationChange().isPresent()) {
+            var allowed = filter == null
+                    ? result.applicationChange()
+                    : result.applicationChange().flatMap(change -> AppSwitchAdapter.adapt(change, filter))
+                            .map(event -> result.applicationChange().orElseThrow());
+            allowed.ifPresent(change -> {
+                try {
+                    database.recordApplicationChange(change);
+                } catch (SQLException exception) {
+                    throw new DatabaseWriteException(exception);
+                }
+            });
         }
 
         return result;
+    }
+
+    private static final class DatabaseWriteException extends RuntimeException {
+        DatabaseWriteException(SQLException cause) { super(cause); }
     }
 
     public long getTotalActiveSeconds() throws SQLException {
