@@ -25,4 +25,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run browser extension tests
-        run: node --test browser-extension/test
+        run: node --test "browser-extension/test/*.test.js"
