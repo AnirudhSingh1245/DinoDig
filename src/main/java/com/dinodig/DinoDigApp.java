@@ -40,6 +40,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -522,6 +525,7 @@ public void start(Stage stage) {
         return generated;
     }
 
+
     private void showSettingsPage() {
         pageTitle.setText("Settings");
         pageSubtitle.setText("Control what DinoDig can observe on this device.");
@@ -544,6 +548,36 @@ public void start(Stage stage) {
         Button save = new Button("Save privacy settings");
         save.getStyleClass().add("primary-button");
         Label status = new Label("Settings are stored locally on this device.");
+
+        TextField appExclusion = new TextField();
+        appExclusion.setPromptText("Executable to exclude, e.g. game.exe");
+        TextField folderExclusion = new TextField();
+        folderExclusion.setPromptText("Folder path to exclude, e.g. C:\\Users\\You\\Private");
+        Label exclusionsHeading = new Label("Exclusions");
+        exclusionsHeading.getStyleClass().add("panel-title");
+        VBox exclusions = new VBox(8);
+        for (String app : privacySettings.excludedApps()) exclusions.getChildren().add(muted("Excluded app: " + app));
+        for (String folder : privacySettings.excludedFolders()) exclusions.getChildren().add(muted("Excluded folder: " + folder));
+        Button addApp = new Button("Add app exclusion");
+        addApp.setOnAction(event -> {
+            if (!appExclusion.getText().isBlank()) {
+                var apps = new java.util.HashSet<>(privacySettings.excludedApps());
+                apps.add(appExclusion.getText().trim().toLowerCase(java.util.Locale.ROOT));
+                privacySettings = privacySettings.withExcludedApps(apps);
+                try { privacySettingsStore.save(privacySettings); status.setText("App exclusion saved."); appExclusion.clear(); showSettingsPage(); }
+                catch (IOException failure) { status.setText("Could not save exclusion: " + failure.getMessage()); }
+            }
+        });
+        Button addFolder = new Button("Add folder exclusion");
+        addFolder.setOnAction(event -> {
+            if (!folderExclusion.getText().isBlank()) {
+                var foldersList = new java.util.ArrayList<>(privacySettings.excludedFolders());
+                foldersList.add(folderExclusion.getText().trim());
+                privacySettings = privacySettings.withExcludedFolders(foldersList);
+                try { privacySettingsStore.save(privacySettings); status.setText("Folder exclusion saved."); folderExclusion.clear(); showSettingsPage(); }
+                catch (IOException failure) { status.setText("Could not save exclusion: " + failure.getMessage()); }
+            }
+        });
         save.setOnAction(event -> {
             PrivacySettings updated = new PrivacySettings(paused.isSelected(),
                     privateMode.isSelected(), files.isSelected(), folders.isSelected(),
@@ -554,21 +588,19 @@ public void start(Stage stage) {
                         || privacySettings.privateMode() != updated.privateMode()
                         || privacySettings.browserTracking() != updated.browserTracking();
                 privacySettings = updated;
-                if (resetBrowserSession && browserTabModel != null) {
-                    browserTabModel = new BrowserTabModel();
-                }
+                if (resetBrowserSession && browserTabModel != null) browserTabModel = new BrowserTabModel();
                 status.setText("Privacy settings saved.");
             } catch (IOException ex) {
                 status.setText("Could not save settings: " + ex.getMessage());
             }
         });
+
         Label browserTitle = new Label("Chrome / Edge connection");
         browserTitle.getStyleClass().add("panel-title");
         Label instructions = new Label("Load the browser-extension folder as an unpacked extension. Paste this connection key into its settings. The key stays on this device.");
         instructions.setWrapText(true);
         Label token = new Label(browserToken);
         token.setWrapText(true);
-        token.setUserData(browserToken);
         token.setStyle("-fx-font-family: monospace; -fx-font-size: 11px;");
         Button copy = new Button("Copy connection key");
         copy.setOnAction(event -> {
@@ -577,6 +609,7 @@ public void start(Stage stage) {
             javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
             status.setText("Connection key copied.");
         });
+
         Button deleteHistory = new Button("Delete all local activity and game progress");
         deleteHistory.setOnAction(event -> {
             Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION,
@@ -595,11 +628,11 @@ public void start(Stage stage) {
             });
         });
         panel.getChildren().addAll(heading, paused, privateMode, files, folders, browser,
-                save, status, new Separator(), browserTitle, instructions, token, copy,
-                new Separator(), deleteHistory);
+                save, status, new Separator(), exclusionsHeading, appExclusion, addApp,
+                folderExclusion, addFolder, exclusions, new Separator(), browserTitle,
+                instructions, token, copy, new Separator(), deleteHistory);
         pageContent.getChildren().add(panel);
     }
-
 
     private void showExcavationPage() {
         pageTitle.setText("Excavation");
