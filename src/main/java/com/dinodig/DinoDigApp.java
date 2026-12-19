@@ -176,10 +176,17 @@ public void start(Stage stage) {
             activityPipeline = new ActivityPipeline(privacyFilter, new ReactionEngine());
             browserToken = loadOrCreateBrowserToken(dataDirectory.resolve("browser.token"));
             browserTabModel = new BrowserTabModel();
-            browserBridgeServer = new BrowserBridgeServer(BrowserBridgeServer.DEFAULT_PORT,
-                    browserToken, () -> privacyFilter.collectingEvents() && privacyFilter.allowsBrowser(),
-                    event -> browserTabModel.accept(event).ifPresent(activityPipeline::submit));
-            browserBridgeServer.start();
+            try {
+                browserBridgeServer = new BrowserBridgeServer(BrowserBridgeServer.DEFAULT_PORT,
+                        browserToken, () -> privacyFilter.collectingEvents() && privacyFilter.allowsBrowser(),
+                        event -> browserTabModel.accept(event).ifPresent(activityPipeline::submit));
+                browserBridgeServer.start();
+            } catch (IOException bridgeUnavailable) {
+                browserBridgeServer = null;
+                System.err.println("DinoDig browser bridge unavailable: "
+                        + bridgeUnavailable.getClass().getSimpleName()
+                        + ". Core desktop tracking will continue.");
+            }
             windowsShellActivitySource = new WindowsShellActivitySource(privacyFilter, activityPipeline::submit);
             windowsShellActivitySource.start();
 
@@ -533,7 +540,13 @@ public void start(Stage stage) {
                     browser.isSelected(), privacySettings.excludedApps(), privacySettings.excludedFolders());
             try {
                 privacySettingsStore.save(updated);
+                boolean resetBrowserSession = privacySettings.paused() != updated.paused()
+                        || privacySettings.privateMode() != updated.privateMode()
+                        || privacySettings.browserTracking() != updated.browserTracking();
                 privacySettings = updated;
+                if (resetBrowserSession && browserTabModel != null) {
+                    browserTabModel = new BrowserTabModel();
+                }
                 status.setText("Privacy settings saved.");
             } catch (IOException ex) {
                 status.setText("Could not save settings: " + ex.getMessage());
