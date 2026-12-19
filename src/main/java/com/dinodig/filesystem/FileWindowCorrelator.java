@@ -4,7 +4,6 @@ import com.dinodig.event.ActivityEvent;
 import com.dinodig.event.ActivityKind;
 import com.dinodig.event.Direction;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,10 +21,7 @@ public final class FileWindowCorrelator {
 
     public synchronized void observeRecentFile(String fullPath, long modifiedAtMillis) {
         if (fullPath == null || fullPath.isBlank()) return;
-        Path path;
-        try { path = Path.of(fullPath); }
-        catch (RuntimeException invalid) { return; }
-        String normalized = fullPath.trim().replace('\\\\', '/');
+        String normalized = fullPath.trim().replace('\\', '/');
         int slash = normalized.lastIndexOf('/');
         String leafName = slash >= 0 ? normalized.substring(slash + 1) : normalized;
         if (leafName.isBlank()) return;
