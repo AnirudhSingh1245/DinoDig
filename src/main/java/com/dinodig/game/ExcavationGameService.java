@@ -2,6 +2,7 @@ package com.dinodig.game;
 
 import com.dinodig.event.ActivityEvent;
 import com.dinodig.event.ActivityKind;
+import com.dinodig.privacy.PrivacyFilter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,6 +32,7 @@ public final class ExcavationGameService {
 
     private final Path databasePath;
     private final EnumMap<ActivityKind, Long> lastAwarded = new EnumMap<>(ActivityKind.class);
+    private volatile PrivacyFilter privacyFilter;
 
     public ExcavationGameService(Path databasePath) {
         this.databasePath = databasePath.toAbsolutePath();
@@ -52,8 +54,12 @@ public final class ExcavationGameService {
         unlockAvailableFossils();
     }
 
+    public void setPrivacyFilter(PrivacyFilter filter) { this.privacyFilter = filter; }
+
     /** Called only after ActivityPipeline has applied the user's privacy choices. */
     public synchronized void record(ActivityEvent event) throws SQLException {
+        PrivacyFilter filter = privacyFilter;
+        if (filter != null && !filter.collectingEvents()) return;
         long now = event.atMillis();
         try (Connection c = connect(); PreparedStatement p = c.prepareStatement("INSERT INTO game_activity_events(kind, occurred_at) VALUES(?, ?)")) {
             p.setString(1, event.kind().name());
