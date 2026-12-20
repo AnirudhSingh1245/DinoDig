@@ -67,8 +67,8 @@ chrome.tabs.onMoved.addListener(async (tabId) => {
 
 // Service workers/background pages may start after tabs already exist.
 syncExistingTabs();
-if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(syncExistingTabs);
-if (chrome.runtime.onInstalled) chrome.runtime.onInstalled.addListener(syncExistingTabs);
+if (chrome.runtime?.onStartup) chrome.runtime.onStartup.addListener(syncExistingTabs);
+if (chrome.runtime?.onInstalled) chrome.runtime.onInstalled.addListener(syncExistingTabs);
 if (chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && (changes.token || changes.enabled)) syncExistingTabs();
