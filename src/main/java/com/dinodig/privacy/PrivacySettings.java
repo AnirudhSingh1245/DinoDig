@@ -29,7 +29,8 @@ public record PrivacySettings(
     }
 
     public static PrivacySettings defaults() {
-        return new PrivacySettings(false, false, true, true, false, Set.of(), List.of());
+        // All activity sources start disabled. Users must explicitly opt in per source.
+        return new PrivacySettings(false, false, false, false, false, Set.of(), List.of());
     }
 
     public PrivacySettings withPaused(boolean v) {
