@@ -4,11 +4,14 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Parses the extension's flat JSON object without any library. */
 public final class BrowserEventParser {
 
     public static final int MAX_BODY_CHARS = 2048;
+    private static final Set<String> ALLOWED_FIELDS = Set.of(
+            "type", "tabId", "openerTabId", "windowId", "groupId", "index", "active");
 
     private BrowserEventParser() { }
 
@@ -22,13 +25,15 @@ public final class BrowserEventParser {
             if (!f.containsKey("tabId")) return Optional.empty();
             Integer opener = f.containsKey("openerTabId") && !"null".equals(f.get("openerTabId"))
                     ? Integer.valueOf(f.get("openerTabId")) : null;
+            boolean active = Boolean.parseBoolean(f.getOrDefault("active", "false"));
             return Optional.of(new BrowserEvent(
                     type,
                     Integer.parseInt(f.get("tabId")),
                     opener,
                     Integer.parseInt(f.getOrDefault("windowId", "0")),
                     Integer.parseInt(f.getOrDefault("groupId", "-1")),
-                    Integer.parseInt(f.getOrDefault("index", "0"))));
+                    Integer.parseInt(f.getOrDefault("index", "0")),
+                    active));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
@@ -45,7 +50,8 @@ public final class BrowserEventParser {
             if (colon < 0) return null;
             String k = unquote(pair.substring(0, colon).trim());
             String v = unquote(pair.substring(colon + 1).trim());
-            if (k == null || v == null || v.contains("{") || v.contains("[")) return null;
+            if (k == null || v == null || !ALLOWED_FIELDS.contains(k)
+                    || v.contains("{") || v.contains("[") || out.containsKey(k)) return null;
             out.put(k, v);
         }
         return out;

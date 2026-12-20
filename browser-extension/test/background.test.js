@@ -10,12 +10,14 @@ function loadExtension(settings) {
   const listeners = {};
   const ev = (name) => ({ addListener: (fn) => (listeners[name] = fn) });
   const chrome = {
+    runtime: { onStartup: ev("startup"), onInstalled: ev("installed") },
     storage: { local: { get: async (d) => ({ ...d, ...settings }) } },
     tabs: {
       onCreated: ev("created"), onActivated: ev("activated"), onRemoved: ev("removed"),
       onUpdated: ev("updated"), onMoved: ev("moved"),
       get: async (id) => ({ id, windowId: 1, index: 2, groupId: 7, openerTabId: 1,
         url: "https://secret.example/private", title: "Private title" }),
+      query: async () => [],
     },
   };
   const ctx = { chrome, fetch: async (url, init) => { sent.push({ url, init }); return { ok: true }; }, console };
@@ -26,7 +28,7 @@ function loadExtension(settings) {
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
 test("sends structural events with the token to loopback only", async () => {
-  const { listeners, sent } = loadExtension({ token: "tok", port: 48731 });
+  const { listeners, sent } = loadExtension({ token: "tok", port: 48731, enabled: true });
   listeners.created({ id: 5, windowId: 1, index: 0, groupId: -1, openerTabId: 3,
     url: "https://secret.example/x", title: "Secret" });
   await listeners.activated({ tabId: 5 });
@@ -50,7 +52,7 @@ test("sends nothing when disabled or without a token", async () => {
 });
 
 test("only group changes produce update events", async () => {
-  const { listeners, sent } = loadExtension({ token: "t" });
+  const { listeners, sent } = loadExtension({ token: "t", enabled: true });
   listeners.updated(1, { title: "changed" }, { id: 1, windowId: 1, index: 0 });
   listeners.updated(1, { url: "https://x" }, { id: 1, windowId: 1, index: 0 });
   await tick();

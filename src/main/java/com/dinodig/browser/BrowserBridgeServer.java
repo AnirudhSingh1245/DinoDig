@@ -12,13 +12,7 @@ import java.security.MessageDigest;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-/**
- * Loopback-only receiver for the browser extension.
- *
- * <p>Security: binds to 127.0.0.1 only, requires a secret token header, rejects
- * requests whose Origin is a normal web page, and sends no CORS headers so web
- * pages cannot post to it. Nothing leaves the machine.
- */
+/** Loopback-only receiver for the browser extension. */
 public final class BrowserBridgeServer implements AutoCloseable {
 
     public static final int DEFAULT_PORT = 48731;
@@ -37,11 +31,8 @@ public final class BrowserBridgeServer implements AutoCloseable {
     }
 
     public void start() { server.start(); }
-
     public int port() { return server.getAddress().getPort(); }
-
-    @Override
-    public void close() { server.stop(0); }
+    @Override public void close() { server.stop(0); }
 
     private void handle(HttpExchange ex, String method, BooleanSupplier enabled,
                         Consumer<BrowserEvent> sink) throws IOException {
@@ -56,7 +47,7 @@ public final class BrowserBridgeServer implements AutoCloseable {
             if (sink == null) { reply(ex, 200); return; }
             if (!enabled.getAsBoolean()) {
                 ex.getRequestBody().readNBytes(BrowserEventParser.MAX_BODY_CHARS + 1);
-                reply(ex, 204); // browser tracking is off: accept and discard
+                reply(ex, 204);
                 return;
             }
             String body = readBounded(ex.getRequestBody());
@@ -68,7 +59,14 @@ public final class BrowserBridgeServer implements AutoCloseable {
     }
 
     static boolean originAllowed(String origin) {
-        return origin == null || origin.startsWith("chrome-extension://");
+        if (origin == null) return true;
+        return validExtensionOrigin(origin, "chrome-extension://")
+                || validExtensionOrigin(origin, "moz-extension://");
+    }
+
+    private static boolean validExtensionOrigin(String origin, String scheme) {
+        return origin.startsWith(scheme) && origin.length() > scheme.length()
+                && origin.indexOf('/', scheme.length()) == -1;
     }
 
     private static String readBounded(InputStream in) throws IOException {

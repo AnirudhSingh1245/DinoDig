@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const DEFAULTS = { port: 48731, token: "", enabled: true };
+const DEFAULTS = { port: 48731, token: "", enabled: false };
 
 chrome.storage.local.get(DEFAULTS).then((s) => {
   $("enabled").checked = s.enabled;
