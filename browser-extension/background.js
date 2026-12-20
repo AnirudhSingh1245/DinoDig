@@ -1,8 +1,6 @@
-// DinoDig Companion - background service worker (Chrome and Edge, Manifest V3).
-//
-// PRIVACY: this script only forwards structural tab events (type, tab id,
-// opener tab id, window id, group id, tab position) to DinoDig on 127.0.0.1.
-// It never reads or sends URLs, titles, page content, history or cookies.
+// DinoDig Companion - Chrome/Edge Manifest V3 and Firefox WebExtension.
+// PRIVACY: only structural tab identifiers/events are sent to loopback.
+// URLs, titles, page contents, history and cookies are never read or transmitted.
 
 const DEFAULTS = { port: 48731, token: "", enabled: true };
 
@@ -33,7 +31,19 @@ function describe(type, tab) {
     windowId: tab.windowId,
     groupId: tab.groupId ?? -1,
     index: tab.index,
+    active: Boolean(tab.active),
   };
+}
+
+// Seed existing tabs without causing reactions. This gives the model enough
+// context to recognise a new tab opened from an already-existing tab.
+async function syncExistingTabs() {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) await send(describe("synced", tab));
+  } catch (e) {
+    // Browser may still be starting; normal tab events continue to work.
+  }
 }
 
 chrome.tabs.onCreated.addListener((tab) => send(describe("created", tab)));
@@ -54,3 +64,13 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 chrome.tabs.onMoved.addListener(async (tabId) => {
   try { send(describe("updated", await chrome.tabs.get(tabId))); } catch (e) { /* gone */ }
 });
+
+// Service workers/background pages may start after tabs already exist.
+syncExistingTabs();
+if (chrome.runtime.onStartup) chrome.runtime.onStartup.addListener(syncExistingTabs);
+if (chrome.runtime.onInstalled) chrome.runtime.onInstalled.addListener(syncExistingTabs);
+if (chrome.storage.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && (changes.token || changes.enabled)) syncExistingTabs();
+  });
+}
