@@ -6,6 +6,7 @@ import com.dinodig.reaction.ActivityPipeline;
 import com.dinodig.reaction.AppSwitchAdapter;
 import com.dinodig.reaction.ReactionEngine;
 import com.dinodig.tracking.ApplicationChangeEvent;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,6 +26,16 @@ class PrivacyTest {
     private final AtomicReference<PrivacySettings> settings =
             new AtomicReference<>(PrivacySettings.defaults().withFileTracking(true).withFolderTracking(true).withBrowserTracking(true));
     private final PrivacyFilter filter = new PrivacyFilter(settings::get);
+
+    @BeforeEach
+    void resetTrackingBaseline() {
+        // Tests that exercise filtering start from an explicit opt-in state;
+        // production defaults remain privacy-first (all sources disabled).
+        settings.set(PrivacySettings.defaults()
+                .withFileTracking(true)
+                .withFolderTracking(true)
+                .withBrowserTracking(true));
+    }
 
     private ActivityEvent ev(ActivityKind k) { return ActivityEvent.of(k, "x", 1_000); }
 
