@@ -16,6 +16,7 @@ function loadExtension(settings) {
       onUpdated: ev("updated"), onMoved: ev("moved"),
       get: async (id) => ({ id, windowId: 1, index: 2, groupId: 7, openerTabId: 1,
         url: "https://secret.example/private", title: "Private title" }),
+      query: async () => [],
     },
   };
   const ctx = { chrome, fetch: async (url, init) => { sent.push({ url, init }); return { ok: true }; }, console };
