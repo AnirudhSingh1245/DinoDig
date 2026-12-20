@@ -9,18 +9,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 
-/**
- * Turns raw tab events into companion events.
- *
- * <p>Tabs are NOT a folder tree. Two separate relationships are modelled:
- * the "opened from" link (a real {@code openerTabId} reported by the browser,
- * which can be missing) and tab-group membership (a flat set). A tab with no
- * known opener is simply a new tab, never an invented child.
- */
+/** Converts structural browser-tab events into short companion reactions. */
 public final class BrowserTabModel {
 
     static final long ACTIVATION_AFTER_CREATE_MILLIS = 500;
     private static final int MAX_CHAIN = 10;
+    private static final int MAX_TRACKED_TABS = 512;
 
     private record Tab(Integer opener, int windowId, int groupId, int index, long createdAt) { }
 
@@ -28,21 +22,26 @@ public final class BrowserTabModel {
     private final Map<Integer, Tab> tabs = new HashMap<>();
     private final Map<Integer, Integer> activeByWindow = new HashMap<>();
 
-    public BrowserTabModel() {
-        this(System::currentTimeMillis);
-    }
+    public BrowserTabModel() { this(System::currentTimeMillis); }
 
-    public BrowserTabModel(LongSupplier clock) {
-        this.clock = clock;
-    }
+    public BrowserTabModel(LongSupplier clock) { this.clock = clock; }
 
     public synchronized Optional<ActivityEvent> accept(BrowserEvent e) {
         long now = clock.getAsLong();
         switch (e.type()) {
+            case SYNCED -> {
+                // Initial browser inventory is state only: never animate for tabs
+                // that existed before DinoDig connected.
+                tabs.putIfAbsent(e.tabId(), new Tab(null, e.windowId(), e.groupId(), e.index(), now));
+                if (e.active()) activeByWindow.put(e.windowId(), e.tabId());
+                trimTabs();
+                return Optional.empty();
+            }
             case CREATED -> {
                 boolean knownOpener = e.openerTabId() != null && tabs.containsKey(e.openerTabId());
                 tabs.put(e.tabId(), new Tab(knownOpener ? e.openerTabId() : null,
                         e.windowId(), e.groupId(), e.index(), now));
+                trimTabs();
                 if (knownOpener) {
                     return Optional.of(new ActivityEvent(ActivityKind.TAB_LINK_OPENED,
                             Direction.RIGHT, "", openerChainDepth(e.tabId()), now));
@@ -54,8 +53,9 @@ public final class BrowserTabModel {
                 Tab tab = tabs.get(e.tabId());
                 if (tab == null) {
                     tabs.put(e.tabId(), new Tab(null, e.windowId(), e.groupId(), e.index(), Long.MIN_VALUE / 2));
+                    trimTabs();
                 } else if (now - tab.createdAt() < ACTIVATION_AFTER_CREATE_MILLIS) {
-                    return Optional.empty(); // activation caused by the creation we already reported
+                    return Optional.empty();
                 }
                 if (prevId == null || prevId == e.tabId()) return Optional.empty();
                 Tab prev = tabs.get(prevId);
@@ -84,6 +84,17 @@ public final class BrowserTabModel {
     }
 
     public synchronized int trackedTabCount() { return tabs.size(); }
+
+    private void trimTabs() {
+        while (tabs.size() > MAX_TRACKED_TABS) {
+            Integer oldest = tabs.entrySet().stream()
+                    .min(java.util.Comparator.comparingLong(entry -> entry.getValue().createdAt()))
+                    .map(Map.Entry::getKey).orElse(null);
+            if (oldest == null) return;
+            tabs.remove(oldest);
+            activeByWindow.values().removeIf(id -> id.equals(oldest));
+        }
+    }
 
     private int openerChainDepth(int tabId) {
         int depth = 0;
