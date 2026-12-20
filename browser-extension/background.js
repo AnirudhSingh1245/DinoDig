@@ -2,7 +2,7 @@
 // PRIVACY: only structural tab identifiers/events are sent to loopback.
 // URLs, titles, page contents, history and cookies are never read or transmitted.
 
-const DEFAULTS = { port: 48731, token: "", enabled: true };
+const DEFAULTS = { port: 48731, token: "", enabled: false };
 
 async function getSettings() {
   const stored = await chrome.storage.local.get(DEFAULTS);
