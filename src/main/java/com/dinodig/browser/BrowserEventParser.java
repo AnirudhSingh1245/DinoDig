@@ -22,13 +22,15 @@ public final class BrowserEventParser {
             if (!f.containsKey("tabId")) return Optional.empty();
             Integer opener = f.containsKey("openerTabId") && !"null".equals(f.get("openerTabId"))
                     ? Integer.valueOf(f.get("openerTabId")) : null;
+            boolean active = Boolean.parseBoolean(f.getOrDefault("active", "false"));
             return Optional.of(new BrowserEvent(
                     type,
                     Integer.parseInt(f.get("tabId")),
                     opener,
                     Integer.parseInt(f.getOrDefault("windowId", "0")),
                     Integer.parseInt(f.getOrDefault("groupId", "-1")),
-                    Integer.parseInt(f.getOrDefault("index", "0"))));
+                    Integer.parseInt(f.getOrDefault("index", "0")),
+                    active));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
