@@ -3,7 +3,7 @@
   "name": "DinoDig Companion (Firefox)",
   "version": "1.0.1",
   "description": "Sends privacy-minimal browser tab events to DinoDig on this computer. No URLs, titles or page content.",
-  "permissions": ["tabs", "storage"],
+  "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*"],
   "background": { "scripts": ["background.js"] },
   "options_ui": { "page": "options.html", "open_in_tab": true },
