@@ -33,6 +33,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path "target/package/input" | Out-Null
           Copy-Item "target/dinodig-1.0.0.jar" "target/package/input/"
           mvn --batch-mode --no-transfer-progress dependency:copy-dependencies "-DincludeScope=runtime" "-DoutputDirectory=target/package/input"
+      - name: Prepare JavaFX runtime modules
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "target/package/modules" | Out-Null
+          $javafxModules = @(Get-ChildItem "target/package/input" -Filter "javafx-*-21.0.5-win.jar")
+          if ($javafxModules.Count -ne 4) {
+            throw "Expected four Windows JavaFX module JARs, found $($javafxModules.Count)."
+          }
+          $javafxModules | Copy-Item -Destination "target/package/modules"
+          Get-ChildItem "target/package/input" -Filter "javafx-*.jar" | Remove-Item -Force
+          Write-Host "Prepared JavaFX modules: $($javafxModules.Name -join ', ')"
+          Write-Host "Removed JavaFX JARs from the application classpath input; they will load only as named modules."
       - name: Create Windows app image
         shell: pwsh
         run: |
@@ -44,8 +56,9 @@ jobs:
             --input "target/package/input" `
             --main-jar "dinodig-1.0.0.jar" `
             --main-class "com.dinodig.DinoDigApp" `
-            --java-options "--module-path=`$APPDIR/app --add-modules=javafx.controls,javafx.fxml" `
+            --java-options "--module-path=`$APPDIR/../modules --add-modules=javafx.controls,javafx.fxml" `
             --dest "target/package/dist"
+          Copy-Item "target/package/modules" "target/package/dist/DinoDig/modules" -Recurse -Force
           if (!(Test-Path "target/package/dist/DinoDig/DinoDig.exe")) {
             throw "jpackage did not create the DinoDig.exe launcher."
           }
@@ -56,10 +69,23 @@ jobs:
           $item = Get-Item $exe
           if ($item.Length -lt 100000) { throw "Packaged launcher is unexpectedly small." }
           $cfg = Get-Content "target/package/dist/DinoDig/app/DinoDig.cfg" -Raw
-          if ($cfg -notmatch [regex]::Escape("java-options=--module-path=$" + "APPDIR/app")) {
-            throw "Packaged launcher module path is not APPDIR-relative."
+          if ($cfg -notmatch [regex]::Escape("java-options=--module-path=$" + "APPDIR/../modules")) {
+            throw "Packaged launcher does not point to the isolated JavaFX modules directory."
           }
-          Write-Host "Packaged launcher and APPDIR-relative module path verified: $($item.FullName)"
+          if ($cfg -match "(?m)^app\.classpath=.*javafx-") {
+            throw "JavaFX JARs must not also be present on the application classpath."
+          }
+          $moduleDir = "target/package/dist/DinoDig/modules"
+          $moduleJars = @(Get-ChildItem $moduleDir -Filter "*.jar")
+          if ($moduleJars.Count -ne 4) {
+            throw "Expected exactly four isolated JavaFX module JARs; found $($moduleJars.Count)."
+          }
+          foreach ($moduleJar in $moduleJars) {
+            if ($moduleJar.Name -notmatch "^javafx-(base|controls|fxml|graphics)-21\.0\.5-win\.jar$") {
+              throw "Unexpected JAR on JavaFX module path: $($moduleJar.Name)"
+            }
+          }
+          Write-Host "Packaged launcher, isolated JavaFX modules and APPDIR-relative module path verified: $($item.FullName)"
       - name: Create portable ZIP
         shell: pwsh
         run: |
