@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PrivacyTest {
 
     private final AtomicReference<PrivacySettings> settings =
-            new AtomicReference<>(PrivacySettings.defaults().withBrowserTracking(true));
+            new AtomicReference<>(PrivacySettings.defaults().withFileTracking(true).withFolderTracking(true).withBrowserTracking(true));
     private final PrivacyFilter filter = new PrivacyFilter(settings::get);
 
     private ActivityEvent ev(ActivityKind k) { return ActivityEvent.of(k, "x", 1_000); }
@@ -65,8 +65,11 @@ class PrivacyTest {
     }
 
     @Test
-    void browserTrackingIsOffByDefault() {
-        assertFalse(new PrivacyFilter(PrivacySettings::defaults).allowsBrowser());
+    void allActivitySourcesAreOffByDefault() {
+        var defaults = new PrivacyFilter(PrivacySettings::defaults);
+        assertFalse(defaults.allowsFiles());
+        assertFalse(defaults.allowsFolderTracking());
+        assertFalse(defaults.allowsBrowser());
     }
 
     @Test
