@@ -13,13 +13,13 @@ A lightweight Windows companion that notices supported computer activity, reacts
 
 <br/>
 
-<a href="https://github.com/AnirudhSingh1245/DinoDig/releases/download/v1.0.0-beta.1/DinoDig-Windows-x64.zip">
+<a href="https://github.com/AnirudhSingh1245/DinoDig/actions/runs/50575278474">
   <img src="https://img.shields.io/badge/⬇%20DOWNLOAD-DinoDig%20for%20Windows-238636?style=for-the-badge&logo=windows&logoColor=white" alt="Download DinoDig for Windows"/>
 </a>
 
 <br/>
 
-**The ZIP contains the ready-to-run `DinoDig.exe` and its required runtime files.**
+**Windows build artifact:** contains `DinoDig.exe` and its runtime files. This temporary Actions artifact expires on 19 January 2027; a permanent GitHub Release is not published yet.
 
 [View all releases](https://github.com/AnirudhSingh1245/DinoDig/releases) · [Report a bug](https://github.com/AnirudhSingh1245/DinoDig/issues) · [Explore the source](https://github.com/AnirudhSingh1245/DinoDig)
 
@@ -77,8 +77,8 @@ DinoDig does not require screenshots, keystroke contents or file contents. File-
 
 ## ⬇️ Install on Windows
 
-1. Click the **Download DinoDig for Windows** button at the top of this page.
-2. Download and extract `DinoDig-Windows-x64.zip`.
+1. Click the **Download DinoDig for Windows** button at the top of this page. It opens the GitHub Actions build page; sign in to GitHub and download the `DinoDig-Windows-x64` artifact.
+2. Extract the downloaded ZIP.
 3. Open the extracted `DinoDig` folder.
 4. Double-click **`DinoDig.exe`**.
 
