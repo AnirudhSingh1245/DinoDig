@@ -4,11 +4,14 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Parses the extension's flat JSON object without any library. */
 public final class BrowserEventParser {
 
     public static final int MAX_BODY_CHARS = 2048;
+    private static final Set<String> ALLOWED_FIELDS = Set.of(
+            "type", "tabId", "openerTabId", "windowId", "groupId", "index", "active");
 
     private BrowserEventParser() { }
 
@@ -47,7 +50,8 @@ public final class BrowserEventParser {
             if (colon < 0) return null;
             String k = unquote(pair.substring(0, colon).trim());
             String v = unquote(pair.substring(colon + 1).trim());
-            if (k == null || v == null || v.contains("{") || v.contains("[")) return null;
+            if (k == null || v == null || !ALLOWED_FIELDS.contains(k)
+                    || v.contains("{") || v.contains("[") || out.containsKey(k)) return null;
             out.put(k, v);
         }
         return out;
